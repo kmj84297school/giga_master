@@ -303,6 +303,14 @@ table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums
 .qnav{position:sticky;bottom:0;z-index:15;display:flex;gap:10px;padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
   background:linear-gradient(transparent,var(--bg) 30%)}
 .qnav .btn{flex:1}
+.qnav .btn.flag{flex:none;padding:14px 16px;background:var(--sunken);color:var(--muted);gap:6px;font-size:1rem}
+.qnav .btn.flag svg{width:20px;height:20px}
+.qnav .btn.flag[aria-pressed="true"]{background:var(--weak-soft);color:var(--weak);box-shadow:inset 0 0 0 2px var(--weak)}
+.qnav .btn.flag[aria-pressed="true"] svg path:last-child{fill:currentColor}
+.chip.adv{background:var(--accent-soft);color:var(--accent)}
+.chip.hard{background:var(--weak-soft);color:var(--weak)}
+.palette button.f{box-shadow:inset 0 -4px 0 var(--weak)}
+.palette button.f[aria-current="true"]{box-shadow:inset 0 -4px 0 var(--weak),0 0 0 2px var(--accent)}
 .palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
 .palette button{min-height:44px;border-radius:10px;border:0;background:var(--sunken);font-weight:700;font-variant-numeric:tabular-nums}
 .palette button.done{background:var(--accent-soft);color:var(--accent)}
@@ -337,6 +345,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.4)}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;z-index:50;background:var(--tile);color:var(--tile-ink);
   padding:12px 18px;border-radius:var(--pill);font-weight:600;font-size:.9375rem;box-shadow:var(--lift);transition:opacity .2s,transform .2s;pointer-events:none;max-width:calc(100vw - 32px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
+body:has(.qnav) .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))} /* 문제 화면에서는 아래 버튼을 가리지 않게 */
 #fx{position:fixed;inset:0;pointer-events:none;z-index:40;width:100%;height:100%}
 .loading{padding:80px 16px;text-align:center;color:var(--muted)}
 

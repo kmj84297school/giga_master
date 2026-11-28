@@ -11,8 +11,10 @@ const LS_KEY = 'gigamaster-v1';
 const LS_UI = 'gigamaster-ui-v1';
 const MIN = 60000, DAY = 86400000;
 const INTERVALS = [10 * MIN, DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY]; // 상자 0~5
+const HARD_BOX = 1; // 맞혔어도 '어려웠어요'를 누르면 상자 1(다음 날)보다 멀리 가지 않는다
 const DEFAULT_EXAM = '2026-12-09';
 const MOCK_N = 20;
+const MOCK_ADV = .7; // 모의고사에서 심화 문제 비율
 const TYPE_LABEL = {correct: '옳은 것', incorrect: '옳지 않은 것', combo: '보기 고르기', match: '짝짓기', calc: '계산'};
 const NUMS = ['①', '②', '③', '④', '⑤'];
 // claude.ai 아티팩트 안에서 열렸는지(연동 가능) — GitHub Pages에서는 false라 기기마다 따로 저장한다
@@ -54,6 +56,7 @@ const ICONS = {
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z', 'M21 21l-4.3-4.3'],
   close: ['M18 6L6 18', 'M6 6l12 12'],
   grid: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'],
+  flag: ['M5 21V4', 'M5 4h11l-2 4 2 4H5z'],
 };
 
 let toastTimer = 0;
@@ -118,7 +121,8 @@ function applyLook() {
 }
 
 /* ---------- 연동(원격 저장) ----------
- * 문서: data/users/<id>/q-<문제id> {b,d,r,x,t,l}, w-<항목id> {c}, meta {includeBlue, examDate, mt}
+ * 문서: data/users/<id>/q-<문제id> {b,d,r,x,t,l,h}, w-<항목id> {c}, meta {includeBlue, examDate, mt}
+ *       h: '어려웠어요'를 누른 시각(0이면 표시 없음)
  * 같은 문서는 시각(t/c/mt)이 더 새로운 쪽을 쓴다. */
 const Remote = {
   state: 'local', col: null, seen: Object.create(null), queue: new Map(), running: false,
@@ -160,7 +164,7 @@ const Remote = {
       const k = id.slice(2), t = +data.t || 0;
       this.seen[id] = Math.max(this.seen[id] || 0, t);
       const l = S.q[k];
-      if (!l || t > (l.t || 0)) { S.q[k] = {b: +data.b || 0, d: +data.d || 0, r: +data.r || 0, x: +data.x || 0, t, l: data.l === 0 || data.l === 1 ? data.l : -1}; return true; }
+      if (!l || t > (l.t || 0)) { S.q[k] = {b: +data.b || 0, d: +data.d || 0, r: +data.r || 0, x: +data.x || 0, t, l: data.l === 0 || data.l === 1 ? data.l : -1, h: +data.h || 0}; return true; }
     } else if (id.startsWith('w-')) {
       const k = id.slice(2), c = +data.c || 0;
       this.seen[id] = Math.max(this.seen[id] || 0, c);
@@ -218,19 +222,38 @@ const Remote = {
 };
 
 /* ---------- 학습 기록 계산 ---------- */
-function record(qid, correct) {
+/* 답을 기록한다. hard: '어려웠어요'를 눌렀는지 — 누르면 맞혀도 다음 날 다시 나오고, 안 누르면 표시가 떨어진다.
+ * 돌려주는 plainB는 '어려웠어요'가 없을 때의 상자(나중에 표시를 바꿀 때 되돌리는 데 쓴다). */
+function record(qid, correct, hard) {
   const now = Date.now();
-  const p = Object.assign({b: 0, d: 0, r: 0, x: 0, t: 0, l: -1}, S.q[qid]);
+  const p = Object.assign({b: 0, d: 0, r: 0, x: 0, t: 0, l: -1, h: 0}, S.q[qid]);
   if (correct) { p.r++; p.b = Math.min(p.b + 1, INTERVALS.length - 1); p.l = 1; }
   else { p.x++; p.b = 0; p.l = 0; }
+  const plainB = p.b;
+  if (hard) { p.h = now; p.b = Math.min(p.b, HARD_BOX); } else p.h = 0;
   p.d = now + INTERVALS[p.b]; p.t = now;
   S.q[qid] = p; saveLocal(); Remote.put('q-' + qid, p);
+  return plainB;
 }
+/* 이미 답한 문제의 '어려웠어요'만 바꾼다(맞힘·틀림 횟수는 그대로) */
+function setHard(qid, on, plainB) {
+  const p = S.q[qid]; if (!p) return;
+  const now = Date.now();
+  p.h = on ? now : 0;
+  p.b = on ? Math.min(plainB, HARD_BOX) : plainB;
+  p.d = now + INTERVALS[p.b]; p.t = now;
+  saveLocal(); Remote.put('q-' + qid, p);
+}
+const isHardQ = qid => !!(S.q[qid] && S.q[qid].h);
 function wrongQsOf(itemId) {
   const c = (S.w[itemId] && S.w[itemId].c) || 0;
   return (D.qByItem.get(itemId) || []).filter(q => { const p = S.q[q]; return p && p.l === 0 && p.t > c; });
 }
-const isWeak = id => wrongQsOf(id).length > 0;
+function hardQsOf(itemId) {
+  const c = (S.w[itemId] && S.w[itemId].c) || 0;
+  return (D.qByItem.get(itemId) || []).filter(q => { const p = S.q[q]; return p && p.h > c && p.l !== 0; });
+}
+const isWeak = id => wrongQsOf(id).length > 0 || hardQsOf(id).length > 0;
 function clearWeak(id) {
   S.w[id] = {c: Date.now()}; saveLocal(); Remote.put('w-' + id, S.w[id]);
 }
@@ -238,6 +261,7 @@ function setMeta(patch) {
   S.meta = Object.assign({}, S.meta, patch, {mt: Date.now()}); saveLocal(); Remote.put('meta', S.meta);
 }
 const levelOk = q => q.level === 'red' || S.meta.includeBlue;
+const poolOk = q => levelOk(q) && (!ui.advOnly || q.advanced); // 새로 뽑을 때만 '심화만'을 따른다
 function unitStats(unit) {
   const qs = D.qs.filter(q => (!unit || q.unit === unit) && levelOk(q));
   let r = 0, x = 0, known = 0, seen = 0;
@@ -249,6 +273,9 @@ function todayCount() { const t0 = todayStart(); return Object.values(S.q).filte
 function dueWrong(units) {
   const now = Date.now();
   return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q)).filter(q => { const p = S.q[q.id]; return p && p.l === 0 && p.d <= now; });
+}
+function hardList(units) {
+  return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q) && isHardQ(q.id));
 }
 function examDday() {
   const d = new Date((S.meta.examDate || DEFAULT_EXAM) + 'T00:00:00');
@@ -375,7 +402,9 @@ function markText(text, keywords, mode) {
   return frag;
 }
 function itemCard(it, mode) {
-  const weakQs = wrongQsOf(it.id);
+  const wrongQs = wrongQsOf(it.id), hardQs = hardQsOf(it.id);
+  const weakQs = wrongQs.concat(hardQs);
+  const weakText = '약점 · ' + [wrongQs.length ? `틀린 문제 ${wrongQs.length}` : '', hardQs.length ? `어려웠던 문제 ${hardQs.length}` : ''].filter(Boolean).join(' · ');
   const hand = /^\(손글씨\)/.test(it.text);
   const text = stripHand(it.text);
   const qids = D.qByItem.get(it.id) || [];
@@ -390,7 +419,7 @@ function itemCard(it, mode) {
     (it.links || []).length ? h('button', {class: 'chip blue', type: 'button', onclick: () => jumpTo(it.links[0]),
       text: it.source === 'textbook' ? `유인물에도 있음 ${it.links.length}` : `교과서 ${it.ref_page}쪽 보기`}) : null,
     h('span', {class: 'sp'}),
-    weakQs.length ? h('span', {class: 'chip weak', text: `약점 · 틀린 문제 ${weakQs.length}`}) : null,
+    weakQs.length ? h('span', {class: 'chip weak', text: weakText}) : null,
     weakQs.length ? h('button', {class: 'chip ok', type: 'button', onclick: () => { clearWeak(it.id); toast('약점 표시를 뗐어요'); renderStudyBody(true); }, text: '외웠어요'}) : null,
     qids.length ? h('button', {class: 'chip', type: 'button', onclick: () => startSession({mode: 'practice', qids: shuffle(qids.slice()), title: '이 항목 문제'}), text: `문제 ${qids.length}개 풀기`}) : null);
   return h('article', {class: cls, id: 'it-' + it.id, 'data-id': it.id},
@@ -431,7 +460,7 @@ function renderStudy() {
     ui.tab === 'notes' ? h('div', {class: 'legend'},
       h('span', null, h('i', {style: {background: 'var(--red)'}}), '빨강 · 시험에 나옴'),
       h('span', null, h('i', {style: {background: 'var(--blue)'}}), '파랑 · 알면 좋음'),
-      h('span', null, h('i', {style: {background: 'var(--weak)'}}), '약점(퀴즈에서 틀림)')) : null);
+      h('span', null, h('i', {style: {background: 'var(--weak)'}}), '약점(퀴즈에서 틀렸거나 어려웠던 것)')) : null);
   const main = h('section', {class: 'main'}, head, h('div', {id: 'sbody', class: 'main'}));
   mount('study', h('main', {class: 'gutter'}, h('div', {class: 'wrap study'}, side, main)));
   renderStudyBody();
@@ -453,7 +482,7 @@ function renderStudyBody(keepScroll) {
   if (ui.tab === 'red' || ui.tab === 'notes') {
     if (ui.tab === 'red') list = list.filter(i => i.level === 'red');
     list = list.slice().sort((a, b) => (D.units.indexOf(a.unit) - D.units.indexOf(b.unit)) || (a._ord - b._ord));
-    if (!list.length) box.append(ui.weakOnly ? emptyState('약점이 없어요', '퀴즈에서 틀린 문제가 생기면 그 근거 항목이 여기에 모여요.') : emptyState('찾는 내용이 없어요', '찾기 칸의 말을 바꾸거나 다른 단원을 골라 보세요.'));
+    if (!list.length) box.append(ui.weakOnly ? emptyState('약점이 없어요', '퀴즈에서 틀리거나 ‘어려움’을 누른 문제가 생기면 그 근거 항목이 여기에 모여요.') : emptyState('찾는 내용이 없어요', '찾기 칸의 말을 바꾸거나 다른 단원을 골라 보세요.'));
     const groups = groupBy(list, it => it.unit + '|' + (it.source === 'textbook' ? it.page : 'h' + (it.handout || '')) + '|' + it.section);
     for (const g of groups) {
       const it0 = g.items[0];
@@ -531,7 +560,7 @@ function quizUnits() {
 }
 function pickPractice(n, units) {
   const now = Date.now();
-  const pool = D.qs.filter(q => units.includes(q.unit) && levelOk(q));
+  const pool = D.qs.filter(q => units.includes(q.unit) && poolOk(q));
   const scored = pool.map(q => {
     const p = S.q[q.id];
     let pr;
@@ -540,13 +569,15 @@ function pickPractice(n, units) {
     else if (p.d <= now) pr = 2;
     else if (p.l === 0) pr = 3;
     else pr = 4;
-    return {q, pr, k: Math.random() / (q.star ? 2.2 : 1) + (pr === 4 ? (p.d - now) / DAY : 0)};
+    // 별표·심화·어려웠던 문제를 조금 앞세운다
+    const w = (q.star ? 2.2 : 1) * (q.advanced ? 3 : 1) * (p && p.h ? 1.6 : 1);
+    return {q, pr, k: Math.random() / w + (pr === 4 ? (p.d - now) / DAY : 0)};
   });
   scored.sort((a, b) => a.pr - b.pr || a.k - b.k);
   return shuffle(scored.slice(0, n).map(x => x.q.id));
 }
 function pickMock(units) {
-  const pool = D.qs.filter(q => units.includes(q.unit) && levelOk(q));
+  const pool = D.qs.filter(q => units.includes(q.unit) && poolOk(q));
   const byUnit = units.map(u => shuffle(pool.filter(q => q.unit === u)));
   const total = pool.length, n = Math.min(MOCK_N, total);
   // 단원별 문제 수 비율대로 나누고(최대 잉여법), 단원마다 별표 문제를 조금 앞세운다
@@ -554,8 +585,16 @@ function pickMock(units) {
   const take = raw.map(Math.floor);
   let left = n - take.reduce((a, b) => a + b, 0);
   raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0 && take[i] < byUnit[i].length) { take[i]++; left--; } });
+  // 단원마다 심화 문제를 약 70% 넣고(모자라면 기본으로 채움), 같은 종류 안에서는 별표 문제를 조금 앞세운다
+  const starFirst = l => l.map(q => [q, (q.star ? .6 : 0) + Math.random()]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const out = [];
-  byUnit.forEach((l, i) => { l.sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0) + (Math.random() - .5) * 1.2); out.push(...l.slice(0, take[i]).map(q => q.id)); });
+  byUnit.forEach((l, i) => {
+    const adv = starFirst(l.filter(q => q.advanced)), basic = starFirst(l.filter(q => !q.advanced));
+    const nAdv = Math.min(adv.length, Math.round(take[i] * MOCK_ADV));
+    const picked = adv.slice(0, nAdv).concat(basic.slice(0, take[i] - nAdv));
+    if (picked.length < take[i]) picked.push(...adv.slice(nAdv, nAdv + take[i] - picked.length));
+    out.push(...picked.map(q => q.id));
+  });
   return shuffle(out);
 }
 /* 한 판(session): list는 [{id, again}] — 틀려서 다시 넣은 문제는 again:true.
@@ -564,6 +603,7 @@ function startSession(opt) {
   const qids = (opt.qids || []).filter(id => D.qById.has(id));
   if (!qids.length) { toast('풀 문제가 없어요'); return; }
   Q.session = {mode: opt.mode, title: opt.title || '', list: qids.map(id => ({id, again: false})), idx: 0, answers: {}, results: {}, perms: {},
+    flags: {}, plainB: {},
     combo: 0, best: 0, started: Date.now(), done: false, confirmQuit: false, confirmSubmit: false, showPalette: false};
   if (location.hash !== '#quiz') { location.hash = 'quiz'; } else { renderQuiz(); window.scrollTo(0, 0); }
 }
@@ -577,6 +617,7 @@ function renderQuiz() {
   const units = quizUnits();
   const avail = D.units.filter(u => D.qs.some(q => q.unit === u));
   const due = dueWrong(units);
+  const hard = hardList(units);
   const all = unitStats(null);
   const dd = examDday();
   const pick = h('div', {class: 'unitpick', role: 'group', 'aria-label': '출제 단원'},
@@ -587,7 +628,11 @@ function renderQuiz() {
     }}, `${unitRoman(u)}. ${unitTitle(u)}`)));
   const blueBtn = h('button', {class: 'toggle', type: 'button', 'aria-pressed': String(!!S.meta.includeBlue), onclick: () => { setMeta({includeBlue: !S.meta.includeBlue}); renderQuiz(); }},
     h('span', {class: 'sw', 'aria-hidden': 'true', style: {background: S.meta.includeBlue ? 'var(--blue)' : null}}), '파랑 항목 문제도 내기');
-  const nPool = D.qs.filter(q => units.includes(q.unit) && levelOk(q)).length;
+  const advBtn = h('button', {class: 'toggle', type: 'button', 'aria-pressed': String(!!ui.advOnly), onclick: () => { ui.advOnly = !ui.advOnly; saveUi(); renderQuiz(); }},
+    h('span', {class: 'sw', 'aria-hidden': 'true', style: {background: ui.advOnly ? 'var(--accent)' : null}}), '심화 문제만 내기');
+  const inRange = D.qs.filter(q => units.includes(q.unit) && levelOk(q));
+  const nAdv = inRange.filter(q => q.advanced).length;
+  const nPool = ui.advOnly ? nAdv : inRange.length;
   const start = n => startSession({mode: 'practice', qids: pickPractice(n, units), title: `${n}문제 연습`});
   const body = h('div', {class: 'quiz'},
     h('section', {class: 'qhome-hero'},
@@ -603,10 +648,12 @@ function renderQuiz() {
         h('button', {class: 'btn big', type: 'button', onclick: () => start(10)}, '10문제'),
         h('button', {class: 'btn big', type: 'button', onclick: () => start(20)}, '20문제'),
         h('button', {class: 'btn big quiet full', type: 'button', disabled: !due.length || null, onclick: () => startSession({mode: 'practice', qids: shuffle(due.map(q => q.id)).slice(0, 20), title: '틀린 문제 다시'})}, `틀린 문제 다시 풀기 (${due.length})`),
+        h('button', {class: 'btn big quiet full', type: 'button', disabled: !hard.length || null, onclick: () => startSession({mode: 'practice', qids: shuffle(hard.map(q => q.id)).slice(0, 20), title: '어려웠던 문제'})}, `어려웠던 문제 풀기 (${hard.length})`),
         h('button', {class: 'btn big ghost full', type: 'button', onclick: () => startSession({mode: 'mock', qids: pickMock(units), title: '모의고사'})}, `모의고사 ${MOCK_N}문항 · 시간 제한 없음`))),
     h('section', {class: 'panel'},
-      h('h2', {text: '풀 범위'}), pick, blueBtn,
-      h('p', {class: 'note-quiet', text: `지금 범위의 문제 ${nPool}개`})),
+      h('h2', {text: '풀 범위'}), pick, blueBtn, advBtn,
+      h('p', {class: 'note-quiet', text: ui.advOnly ? `지금 범위의 심화 문제 ${nPool}개` : `지금 범위의 문제 ${nPool}개 (심화 ${nAdv}개)`}),
+      h('p', {class: 'note-quiet', text: '문제를 풀다가 헷갈렸으면 아래쪽 ‘어려움’을 눌러 두세요. 맞혔어도 다음 날 다시 나오고, 근거 항목은 공부 앱에서 약점으로 보여요.'})),
     h('section', {class: 'panel'},
       h('h2', {text: '단원별 정답률'}),
       h('div', {class: 'accbars'}, avail.map(u => {
@@ -640,6 +687,8 @@ function renderQuestion() {
   const q = D.qById.get(qid);
   const perm = permOf(s, s.idx, q);
   const answered = s.mode === 'practice' && s.answers[s.idx] !== undefined;
+  // 전에 '어려웠어요'를 누른 문제는 눌린 채로 시작한다(떼면 이번에 답할 때 표시가 떨어진다)
+  if (s.flags[s.idx] === undefined) s.flags[s.idx] = isHardQ(qid);
   const nDone = s.mode === 'mock' ? Object.keys(s.answers).length : s.idx + (answered ? 1 : 0);
   const top = h('div', {class: 'qtop'},
     h('div', {class: 'row'},
@@ -655,13 +704,15 @@ function renderQuestion() {
         h('button', {class: 'btn quiet', type: 'button', onclick: () => { s.confirmQuit = false; renderQuestion(); }}, '계속 풀기'),
         h('button', {class: 'btn', type: 'button', onclick: () => { Q.session = null; renderQuiz(); }}, '그만하기'))) : null,
     s.mode === 'mock' && s.showPalette ? h('div', {class: 'palette', role: 'group', 'aria-label': '문항 이동'},
-      s.list.map((e, i) => h('button', {type: 'button', class: s.answers[i] !== undefined ? 'done' : '', 'aria-current': String(i === s.idx), 'aria-label': `${i + 1}번` + (s.answers[i] !== undefined ? ' (답함)' : ''), onclick: () => { s.idx = i; s.showPalette = false; renderQuestion(); }}, String(i + 1)))) : null);
+      s.list.map((e, i) => h('button', {type: 'button', class: (s.answers[i] !== undefined ? 'done' : '') + (s.flags[i] ? ' f' : ''), 'aria-current': String(i === s.idx),
+        'aria-label': `${i + 1}번` + (s.answers[i] !== undefined ? ' (답함)' : '') + (s.flags[i] ? ' (어려움 표시)' : ''), onclick: () => { s.idx = i; s.showPalette = false; renderQuestion(); }}, String(i + 1)))) : null);
   const ev = (q.evidence || []).map(id => D.byId.get(id)).filter(Boolean);
   const card = h('article', {class: 'qcard'},
     h('div', {class: 'kind'},
       h('span', {class: 'chip', text: unitRoman(q.unit) + '단원'}),
       h('span', {class: 'chip', text: TYPE_LABEL[q.type] || q.type}),
       q.level === 'blue' ? h('span', {class: 'chip blue', text: '파랑'}) : null,
+      q.advanced ? h('span', {class: 'chip adv', text: '심화'}) : null,
       q.star ? h('span', {class: 'chip star', text: '☆ 중요'}) : null,
       entry.again ? h('span', {class: 'chip weak', text: '다시 나온 문제'}) : null),
     h('p', {class: 'stem', id: 'stem', text: q.stem}),
@@ -677,15 +728,20 @@ function renderQuestion() {
       h('p', {class: 'src', text: '출처: ' + (q.source || '')}),
       ev.length ? h('div', {style: {display: 'flex', flexWrap: 'wrap', gap: '6px'}}, ev.slice(0, 4).map(it => h('button', {class: 'chip', type: 'button', onclick: () => { Q.session = s; jumpTo(it.id); }, text: '근거: ' + (it.source === 'textbook' ? it.page + '쪽' : '유인물') + ' ' + stripHand(it.text).slice(0, 14) + '…'}))) : null);
   }
+  const flagOn = !!s.flags[s.idx];
+  const flag = h('button', {class: 'btn big flag', type: 'button', 'aria-pressed': String(flagOn),
+    title: '맞혔어도 헷갈렸으면 눌러 두세요. 다음 날 다시 나와요.', onclick: () => toggleFlag(q)},
+    icon(ICONS.flag), h('span', {text: '어려움'}));
   let nav;
   if (s.mode === 'practice') {
-    nav = h('div', {class: 'qnav'}, answered
+    nav = h('div', {class: 'qnav'}, flag, answered
       ? h('button', {class: 'btn big', type: 'button', id: 'next', onclick: nextQuestion}, s.idx + 1 < s.list.length ? '다음 문제' : '결과 보기')
       : h('button', {class: 'btn big quiet', type: 'button', disabled: true}, '답을 고르세요'));
   } else {
     const last = s.idx === s.list.length - 1;
     nav = h('div', {class: 'qnav'},
       h('button', {class: 'btn big quiet', type: 'button', disabled: s.idx === 0 || null, onclick: () => { s.idx--; renderQuestion(); }}, '이전'),
+      flag,
       last ? h('button', {class: 'btn big', type: 'button', onclick: () => { s.confirmSubmit = true; renderQuestion(); }}, '제출하기')
         : h('button', {class: 'btn big', type: 'button', onclick: () => { s.idx++; renderQuestion(); }}, '다음'));
   }
@@ -722,7 +778,7 @@ function choose(q, origIndex) {
   if (s.answers[i] !== undefined) return;
   const ok = origIndex + 1 === q.answer;
   s.answers[i] = origIndex; s.results[i] = ok;
-  record(q.id, ok);
+  s.plainB[i] = record(q.id, ok, !!s.flags[i]);
   if (ok) {
     s.combo++; s.best = Math.max(s.best, s.combo);
     if (s.combo === 3 || s.combo === 5 || s.combo % 10 === 0) celebrate(s.combo >= 5 ? 90 : 50);
@@ -733,6 +789,15 @@ function choose(q, origIndex) {
     // 틀린 문제는 세 문제 뒤에 한 번 더 나온다(이번 판에서 한 번만)
     if (!s.list.some(e => e.id === q.id && e.again)) s.list.splice(Math.min(i + 4, s.list.length), 0, {id: q.id, again: true});
   }
+  renderQuestion();
+}
+function toggleFlag(q) {
+  const s = Q.session; if (!s) return;
+  const i = s.idx;
+  s.flags[i] = !s.flags[i];
+  // 연습에서 이미 답했으면 기록에 바로 반영, 아직이면 답할 때 함께 기록(모의고사는 제출할 때)
+  if (s.mode === 'practice' && s.answers[i] !== undefined) setHard(q.id, s.flags[i], s.plainB[i]);
+  toast(s.flags[i] ? (s.mode === 'practice' && s.results[i] ? '어려운 문제로 표시했어요 · 내일 다시 나와요' : '어려운 문제로 표시했어요') : '어려움 표시를 뗐어요');
   renderQuestion();
 }
 function nextQuestion() {
@@ -749,7 +814,7 @@ function submitMock() {
     const a = s.answers[i];
     const ok = a !== undefined && a + 1 === q.answer;
     s.results[i] = ok;
-    record(e.id, ok);
+    s.plainB[i] = record(e.id, ok, !!s.flags[i]);
   });
   s.done = true; s.finished = Date.now();
   renderResults();
@@ -765,6 +830,9 @@ function renderResults() {
   for (const id of uniq) firstTry[id] = !!s.results[firstIdx[id]];
   const right = uniq.filter(id => firstTry[id]).length;
   const wrongIds = uniq.filter(id => !firstTry[id]);
+  // 이번 판에서 '어려움'을 누른 채로 답한 문제(지금도 표시가 남아 있는 것)
+  const flaggedIds = uniq.filter(id => s.list.some((e, i) => e.id === id && s.flags[i] && s.answers[i] !== undefined) && isHardQ(id));
+  const hardRight = flaggedIds.filter(id => firstTry[id]);
   const score = s.mode === 'mock' ? (uniq.length ? Math.round(right / uniq.length * 100) : 0) : null;
   const sec = Math.floor(((s.finished || Date.now()) - s.started) / 1000);
   const byUnit = {};
@@ -790,8 +858,20 @@ function renderResults() {
           h('p', {class: 'note-quiet', text: q.explanation + ' (' + (q.source || '') + ')'}),
           (q.evidence || []).length ? h('div', null, h('button', {class: 'link', type: 'button', onclick: () => { Q.session = null; jumpTo(q.evidence[0]); }}, '공부 앱에서 근거 보기')) : null);
       }))) : null,
+    hardRight.length ? h('section', {class: 'panel'},
+      h('h2', {text: `맞혔지만 어려웠던 문제 ${hardRight.length}개`}),
+      h('p', {class: 'note-quiet', text: '내일 다시 나와요. 근거 항목은 공부 앱에서 약점으로 보여요.'}),
+      h('div', {class: 'wronglist'}, hardRight.map(id => {
+        const q = D.qById.get(id);
+        return h('article', {class: 'wrongitem'},
+          h('p', {style: {fontWeight: 600}, text: q.stem.split('\n')[0]}),
+          h('p', {class: 'ans'}, h('span', {class: 'good', text: '정답: ' + q.choices[q.answer - 1]})),
+          h('p', {class: 'note-quiet', text: q.explanation + ' (' + (q.source || '') + ')'}),
+          (q.evidence || []).length ? h('div', null, h('button', {class: 'link', type: 'button', onclick: () => { Q.session = null; jumpTo(q.evidence[0]); }}, '공부 앱에서 근거 보기')) : null);
+      }))) : null,
     h('div', {class: 'startgrid'},
       wrongIds.length ? h('button', {class: 'btn big full', type: 'button', onclick: () => startSession({mode: 'practice', qids: shuffle(wrongIds.slice()), title: '틀린 문제 다시'})}, '틀린 문제만 다시 풀기') : null,
+      flaggedIds.length ? h('button', {class: 'btn big quiet full', type: 'button', onclick: () => startSession({mode: 'practice', qids: shuffle(flaggedIds.slice()), title: '어려웠던 문제'})}, `어려웠던 문제 다시 풀기 (${flaggedIds.length})`) : null,
       h('button', {class: 'btn big quiet full', type: 'button', onclick: () => { Q.session = null; renderQuiz(); window.scrollTo(0, 0); }}, '문제 풀기 처음으로')));
   mount('quiz', h('main', {class: 'gutter'}, body));
   window.scrollTo(0, 0);

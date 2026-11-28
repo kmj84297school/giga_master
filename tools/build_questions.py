@@ -8,7 +8,8 @@
   등급: 근거가 모두 red면 red, 하나라도 blue면 blue
   별표: 근거 중 star 항목이 있으면 true
   출처: 교과서 쪽수와 유인물 이름을 모아서 적는다
-- 조합형은 보기 순서를 섞지 않는다(shuffle: false).
+- 조합형은 보기 순서를 섞지 않는다(shuffle: false). "noshuffle": true도 같다.
+- "adv": true → 심화 문제(advanced). 앱에서 '심화' 표시, 연습·모의고사에서 앞세운다.
 
 사용법 (프로젝트 루트에서)
   python -I tools/build_questions.py
@@ -88,6 +89,8 @@ def main():
             })
             if r["t"] == "combo" or r.get("noshuffle"):
                 q["shuffle"] = False
+            if r.get("adv"):
+                q["advanced"] = True
             out.append(q)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
@@ -95,7 +98,8 @@ def main():
     by_unit = {}
     for q in out:
         by_unit[q["unit"]] = by_unit.get(q["unit"], 0) + 1
-    print(f"문제 {len(out)}개 →", ", ".join(f"{u.split('.')[0]} {n}" for u, n in by_unit.items()))
+    print(f"문제 {len(out)}개 →", ", ".join(f"{u.split('.')[0]} {n}" for u, n in by_unit.items()),
+          f"(심화 {sum(1 for q in out if q.get('advanced'))}개)")
     for p in problems:
         print("문제점:", p)
 

@@ -18,6 +18,7 @@
 | `work/skip.json` | 판독은 했지만 items.json에 넣지 않는 항목과 이유 |
 | `work/excluded.json` | 지운 흔적으로 보고 뺀 곳(검수 페이지에 나옴) |
 | `work/qsrc/*.json` | 문제 원본(단원별, 짧은 키) |
+| `work/adv/*.json` | 심화 문제 원본(단원별) — `tools/add_adv.py`가 `work/qsrc`에 붙인다 |
 | `data/items.json` | 판독 항목 — 두 앱이 같이 쓴다 |
 | `data/questions.json` | 문제 — `build_questions.py`가 만든다 |
 | `data/units.json` | 단원 순서와 쪽 범위 |
@@ -58,7 +59,9 @@
    python -I tools/apply_review.py
    ```
 5. 새 red 항목으로 문제를 쓴다(`work/qsrc/<단원>.json`에 이어서, 새 id로). 통째로 외울 표·그림이 있으면 `web/figures.js`에도 추가.
+   어려운 문제(심화)는 `work/adv/<단원>.json`에 쓰고 붙인다(id는 `I-101`처럼 100번대).
    ```bash
+   python -I tools/add_adv.py work/adv/I.json
    python -I tools/build_questions.py
    python -I tools/validate.py --coverage
    ```
@@ -83,7 +86,8 @@
 | `tools/make_review.py` | 검수용 사진 조각 만들기 |
 | `tools/review_server.py` | 검수 페이지 서버(고친 내용 저장). `/app`으로 앱도 미리 볼 수 있다 |
 | `tools/apply_review.py` | 검수 결과 반영(확인·고침·빼기·되살리기, 원본은 `work/review_applied/`에 보관) |
-| `tools/build_questions.py` | 문제 원본 → `data/questions.json`(등급·출처·별표는 근거 항목에서 계산) |
+| `tools/build_questions.py` | 문제 원본 → `data/questions.json`(등급·출처·별표는 근거 항목에서 계산, `"adv": true`는 심화) |
+| `tools/add_adv.py` | `work/adv/<단원>.json`의 심화 문제를 `work/qsrc`에 붙이기(같은 id는 바꿈) |
 | `tools/validate.py` | 보기 5개, 정답 번호, 근거 id, 중복 id, 가릴 말 등 검사 |
 | `tools/build_site.py` | `web/page.html` → GitHub Pages용 `index.html`, 오프라인용 `sw.js`(캐시 버전 자동) |
 
@@ -99,6 +103,8 @@
 `web/app.js`의 `Remote` 객체만 연동을 맡는다. 앱의 나머지는 이 기기 저장(localStorage)만 쓴다.
 claude.ai 아티팩트 안에서 열리면 아티팩트 저장소로 연동하고, GitHub Pages에서는 연동 없이 기기에만 저장한다.
 
-- 문서: `q-<문제id>` {상자 b, 다음 출제 d, 맞힘 r, 틀림 x, 시각 t, 마지막 결과 l}, `w-<항목id>` {약점 해제 시각 c}, `meta` {파랑 포함, 시험 날짜, mt}
+- 문서: `q-<문제id>` {상자 b, 다음 출제 d, 맞힘 r, 틀림 x, 시각 t, 마지막 결과 l, ‘어려움’ 표시 시각 h}, `w-<항목id>` {약점 해제 시각 c}, `meta` {파랑 포함, 시험 날짜, mt}
+- ‘어려움’(h)을 누른 문제는 맞혀도 상자 1(다음 날)보다 멀리 가지 않고, 근거 항목은 공부 앱에서 약점으로 보인다. 다음에 풀 때 표시를 떼면 h가 0이 된다.
+- 심화 문제는 연습에서 앞세우고(새 문제 10개 중 약 6개), 모의고사 20문항 중 약 70%를 차지한다. 퀴즈 첫 화면의 ‘심화 문제만 내기’로 심화만 풀 수도 있다.
 - 같은 문서는 시각이 더 새로운 쪽을 쓴다.
 - GitHub Pages + Firebase로 옮기려면 `Remote.start / put / refetch / wipe`를 Firestore 호출로 바꾸면 된다(문서 모양 그대로).
