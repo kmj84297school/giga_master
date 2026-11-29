@@ -91,6 +91,11 @@ def main():
                 q["shuffle"] = False
             if r.get("adv"):
                 q["advanced"] = True
+            if r.get("fig"):
+                q["fig"] = r["fig"]
+            # 실전 배점(기출 1학기 2차): ㄱㄴㄷ 조합·그림 3.9, 긴 문장 선지·계산 3.4, 이름 고르기 2.8
+            avg = sum(len(c) for c in r["c"]) / len(r["c"])
+            q["pt"] = 3.9 if (r["t"] == "combo" or r.get("fig")) else (3.4 if (r["t"] == "calc" or avg > 14) else 2.8)
             out.append(q)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

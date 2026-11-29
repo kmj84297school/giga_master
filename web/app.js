@@ -597,12 +597,32 @@ function pickMock(units) {
   });
   return shuffle(out);
 }
+/* 실전 모의고사: 기출(1학기 2차)처럼 30문항, 배점 3.9점 8개 + 3.4점 12개 + 2.8점 10개 = 100점.
+ * 배점 칸마다 단원을 고르게 돌려 뽑고, 안 풀었거나 틀린 문제·별표 문제를 조금 앞세운다. 문항은 단원 순서로 놓는다. */
+const EXAM_TIERS = [[3.9, 8], [3.4, 12], [2.8, 10]];
+function pickExam(units) {
+  const pool = D.qs.filter(q => units.includes(q.unit) && poolOk(q));
+  const pr = q => { const p = S.q[q.id]; return Math.random() + (p && p.l === 1 ? .6 : 0) - (q.star ? .3 : 0) - (p && p.h ? .3 : 0); };
+  const taken = new Set();
+  const take = (list, n) => {
+    const by = units.map(u => list.filter(q => q.unit === u && !taken.has(q.id)).map(q => [q, pr(q)]).sort((a, b) => a[1] - b[1]).map(x => x[0])).filter(l => l.length);
+    const out = [];
+    let i = Math.floor(Math.random() * Math.max(by.length, 1));
+    while (out.length < n && by.some(l => l.length)) { const l = by[i % by.length]; if (l.length) { const q = l.shift(); out.push(q); taken.add(q.id); } i++; }
+    return out;
+  };
+  let out = [];
+  for (const [pt, n] of EXAM_TIERS) out.push(...take(pool.filter(q => q.pt === pt), n));
+  if (out.length < 30) out.push(...take(pool, 30 - out.length));
+  out = shuffle(out).sort((a, b) => D.units.indexOf(a.unit) - D.units.indexOf(b.unit));
+  return out.map(q => q.id);
+}
 /* 한 판(session): list는 [{id, again}] — 틀려서 다시 넣은 문제는 again:true.
  * 답·결과·보기 순서는 list의 위치(번호)로 기억한다. */
 function startSession(opt) {
   const qids = (opt.qids || []).filter(id => D.qById.has(id));
   if (!qids.length) { toast('풀 문제가 없어요'); return; }
-  Q.session = {mode: opt.mode, title: opt.title || '', list: qids.map(id => ({id, again: false})), idx: 0, answers: {}, results: {}, perms: {},
+  Q.session = {mode: opt.mode, exam: !!opt.exam, title: opt.title || '', list: qids.map(id => ({id, again: false})), idx: 0, answers: {}, results: {}, perms: {},
     flags: {}, plainB: {},
     combo: 0, best: 0, started: Date.now(), done: false, confirmQuit: false, confirmSubmit: false, showPalette: false};
   if (location.hash !== '#quiz') { location.hash = 'quiz'; } else { renderQuiz(); window.scrollTo(0, 0); }
@@ -649,7 +669,9 @@ function renderQuiz() {
         h('button', {class: 'btn big', type: 'button', onclick: () => start(20)}, '20문제'),
         h('button', {class: 'btn big quiet full', type: 'button', disabled: !due.length || null, onclick: () => startSession({mode: 'practice', qids: shuffle(due.map(q => q.id)).slice(0, 20), title: '틀린 문제 다시'})}, `틀린 문제 다시 풀기 (${due.length})`),
         h('button', {class: 'btn big quiet full', type: 'button', disabled: !hard.length || null, onclick: () => startSession({mode: 'practice', qids: shuffle(hard.map(q => q.id)).slice(0, 20), title: '어려웠던 문제'})}, `어려웠던 문제 풀기 (${hard.length})`),
-        h('button', {class: 'btn big ghost full', type: 'button', onclick: () => startSession({mode: 'mock', qids: pickMock(units), title: '모의고사'})}, `모의고사 ${MOCK_N}문항 · 시간 제한 없음`))),
+        h('button', {class: 'btn big full', type: 'button', onclick: () => startSession({mode: 'mock', exam: true, qids: pickExam(units), title: '실전 모의고사'})}, '실전 모의고사 30문항 · 100점'),
+        h('button', {class: 'btn big ghost full', type: 'button', onclick: () => startSession({mode: 'mock', qids: pickMock(units), title: '모의고사'})}, `모의고사 ${MOCK_N}문항 · 시간 제한 없음`)),
+      h('p', {class: 'note-quiet', text: '실전 모의고사는 지난 시험처럼 30문항이고, ㄱㄴㄷ 조합 3.9점 · 긴 문장 고르기 3.4점 · 이름 고르기 2.8점으로 채점해요.'})),
     h('section', {class: 'panel'},
       h('h2', {text: '풀 범위'}), pick, blueBtn, advBtn,
       h('p', {class: 'note-quiet', text: ui.advOnly ? `지금 범위의 심화 문제 ${nPool}개` : `지금 범위의 문제 ${nPool}개 (심화 ${nAdv}개)`}),
@@ -678,6 +700,26 @@ function choiceButton(q, pos, origIndex, s) {
   return h('li', null, h('button', {class: cls, type: 'button', 'aria-pressed': s.mode === 'mock' ? String(chosen === origIndex) : null,
     onclick: () => choose(q, origIndex)},
     h('span', {class: 'n', 'aria-hidden': 'true', text: pos + 1}), h('span', {text: q.choices[origIndex]})));
+}
+/* 문제 그림: tri — 꼭짓점 A(위)·B(왼쪽 아래)·C(오른쪽 아래)와 세 변의 이름표(사랑의 삼각형) */
+function qFigure(fig) {
+  if (!fig || fig.type !== 'tri') return null;
+  const P = {A: [160, 34], B: [52, 196], C: [268, 196]};
+  const svg = s('svg', {viewBox: '0 0 320 262', class: 'qfig', role: 'img', 'aria-label': '사랑의 삼각형 그림: ' + Object.entries(fig.edges || {}).map(([k, v]) => `${k[0]}와 ${k[1]} 사이 ${v}`).join(', ')});
+  svg.append(s('polygon', {points: ['A', 'B', 'C'].map(k => P[k].join(',')).join(' '), style: 'fill:none;stroke:var(--muted);stroke-width:2'}));
+  const box = {AB: [20, 92], BC: [160, 236], CA: [300, 92]};
+  for (const [k, label] of Object.entries(fig.edges || {})) {
+    const [x, y] = box[k] || box[k[1] + k[0]] || [160, 130];
+    const w = Math.max(64, label.length * 15 + 18);
+    const bx = Math.min(Math.max(x - w / 2, 2), 318 - w);
+    svg.append(s('rect', {x: bx, y: y - 17, width: w, height: 34, rx: 8, style: 'fill:var(--surface);stroke:var(--ink);stroke-width:1.5'}),
+      s('text', {x: bx + w / 2, y: y + 6, 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:16px;font-weight:700', text: label}));
+  }
+  for (const k of ['A', 'B', 'C']) {
+    svg.append(s('circle', {cx: P[k][0], cy: P[k][1], r: 22, style: 'fill:var(--surface-2);stroke:var(--ink);stroke-width:1.5'}),
+      s('text', {x: P[k][0], y: P[k][1] + 7, 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:20px;font-weight:700', text: k}));
+  }
+  return h('div', {class: 'qfigbox'}, svg);
 }
 function renderQuestion() {
   stopTimer();
@@ -713,9 +755,11 @@ function renderQuestion() {
       h('span', {class: 'chip', text: TYPE_LABEL[q.type] || q.type}),
       q.level === 'blue' ? h('span', {class: 'chip blue', text: '파랑'}) : null,
       q.advanced ? h('span', {class: 'chip adv', text: '심화'}) : null,
+      s.exam && q.pt ? h('span', {class: 'chip', text: `[${q.pt}점]`}) : null,
       q.star ? h('span', {class: 'chip star', text: '☆ 중요'}) : null,
       entry.again ? h('span', {class: 'chip weak', text: '다시 나온 문제'}) : null),
     h('p', {class: 'stem', id: 'stem', text: q.stem}),
+    q.fig ? qFigure(q.fig) : null,
     q.boxes && q.boxes.length ? h('ul', {class: 'boxes', 'aria-label': '보기'}, q.boxes.map(b => { const m = b.match(/^([ㄱ-ㅎ])\.\s*(.*)$/); return h('li', null, h('b', {text: m ? m[1] + '.' : ''}), h('span', {text: m ? m[2] : b})); })) : null,
     h('ol', {class: 'choices' + (answered ? ' locked' : ''), 'aria-labelledby': 'stem'}, perm.map((orig, pos) => choiceButton(q, pos, orig, s))));
   let feedback = null;
@@ -833,7 +877,10 @@ function renderResults() {
   // 이번 판에서 '어려움'을 누른 채로 답한 문제(지금도 표시가 남아 있는 것)
   const flaggedIds = uniq.filter(id => s.list.some((e, i) => e.id === id && s.flags[i] && s.answers[i] !== undefined) && isHardQ(id));
   const hardRight = flaggedIds.filter(id => firstTry[id]);
-  const score = s.mode === 'mock' ? (uniq.length ? Math.round(right / uniq.length * 100) : 0) : null;
+  // 실전 모의고사는 배점대로(만점 100), 보통 모의고사는 맞힌 비율로 점수를 낸다
+  const ptOf = id => (D.qById.get(id).pt || 3.4);
+  const ptAll = uniq.reduce((a, id) => a + ptOf(id), 0), ptGot = uniq.filter(id => firstTry[id]).reduce((a, id) => a + ptOf(id), 0);
+  const score = s.mode !== 'mock' ? null : s.exam ? (ptAll ? Math.round(ptGot / ptAll * 1000) / 10 : 0) : (uniq.length ? Math.round(right / uniq.length * 100) : 0);
   const sec = Math.floor(((s.finished || Date.now()) - s.started) / 1000);
   const byUnit = {};
   for (const id of uniq) { const u = D.qById.get(id).unit; byUnit[u] = byUnit[u] || [0, 0]; byUnit[u][1]++; if (firstTry[id]) byUnit[u][0]++; }
@@ -842,7 +889,9 @@ function renderResults() {
     h('section', {class: 'qcard'},
       h('div', {class: 'score'},
         h('b', {text: score !== null ? score + '점' : `${right}/${uniq.length}`}),
-        h('span', {text: (s.mode === 'mock' ? `모의고사 ${uniq.length}문항 · ${right}개 맞힘` : `${s.title} · 처음에 맞힌 문제`) + ` · ${Math.floor(sec / 60)}분 ${sec % 60}초`}),
+        h('span', {text: (s.mode === 'mock' ? `${s.exam ? '실전 모의고사' : '모의고사'} ${uniq.length}문항 · ${right}개 맞힘` : `${s.title} · 처음에 맞힌 문제`) + ` · ${Math.floor(sec / 60)}분 ${sec % 60}초`}),
+        s.exam && wrongIds.length ? h('span', {text: `감점 ${Math.round(wrongIds.reduce((a, id) => a + ptOf(id), 0) * 10) / 10}점 (` +
+          [3.9, 3.4, 2.8].map(p => [p, wrongIds.filter(id => ptOf(id) === p).length]).filter(x => x[1]).map(([p, n]) => `${p}점 ${n}개`).join(', ') + ')'}) : null,
         s.best >= 3 ? h('span', {class: 'combo', text: `최고 ${s.best}연속 정답`}) : null),
       h('div', {class: 'accbars'}, Object.entries(byUnit).sort((a, b) => D.units.indexOf(a[0]) - D.units.indexOf(b[0])).map(([u, [r, n]]) =>
         h('div', {class: 'accrow'}, h('span', {class: 'nm', text: `${unitRoman(u)}. ${unitTitle(u)}`}),
