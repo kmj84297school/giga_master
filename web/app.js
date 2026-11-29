@@ -101,11 +101,19 @@ async function loadData() {
 }
 
 /* ---------- 기록(이 기기) ---------- */
-const S = {q: {}, w: {}, meta: {includeBlue: false, examDate: DEFAULT_EXAM, mt: 0}};
+// 파랑 문제는 기본으로 낸다(기출이 파랑 세부 내용도 선지에 써서). bv: 이 기본값을 이미 적용했는지 — 한 번 켠 뒤에는 사용자가 끈 대로 둔다
+const S = {q: {}, w: {}, meta: {includeBlue: true, examDate: DEFAULT_EXAM, mt: 0, bv: 1}};
 let ui = {mode: '', unit: '', tab: 'red', weakOnly: false, query: '', size: 'm', theme: '', quizUnits: null};
 
 function loadLocal() {
-  try { const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); if (v) { S.q = v.q || {}; S.w = v.w || {}; S.meta = Object.assign(S.meta, v.meta || {}); } } catch (e) {}
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (v) {
+      S.q = v.q || {}; S.w = v.w || {}; S.meta = Object.assign(S.meta, v.meta || {});
+      // 예전 기록이 있는 기기도 한 번은 파랑을 켠다(그 뒤로는 사용자가 정한 대로)
+      if (!v.meta || v.meta.bv !== 1) { S.meta.includeBlue = true; S.meta.bv = 1; saveLocal(); }
+    }
+  } catch (e) {}
   try { const v = JSON.parse(localStorage.getItem(LS_UI) || 'null'); if (v) ui = Object.assign(ui, v); } catch (e) {}
 }
 let saveTimer = 0;
@@ -172,7 +180,7 @@ const Remote = {
     } else if (id === 'meta') {
       const mt = +data.mt || 0;
       this.seen[id] = Math.max(this.seen[id] || 0, mt);
-      if (mt > (S.meta.mt || 0)) { S.meta = {includeBlue: !!data.includeBlue, examDate: String(data.examDate || DEFAULT_EXAM), mt}; return true; }
+      if (mt > (S.meta.mt || 0)) { S.meta = {includeBlue: !!data.includeBlue, examDate: String(data.examDate || DEFAULT_EXAM), mt, bv: 1}; return true; }
     }
     return false;
   },
