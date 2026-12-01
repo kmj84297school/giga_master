@@ -366,7 +366,7 @@ function renderHome() {
         ring(st.mastery, `맞힌 상태 ${st.mastery}%`),
         h('div', null, h('b', {text: unitTitle(u)}), h('small', {text: `${unitRoman(u)}단원 · 문제 ${st.total}개` + (st.weakItems ? ` · 약점 ${st.weakItems}` : '')})));
     })),
-    h('p', {class: 'note-quiet', text: '원은 그 단원 문제 중 마지막에 맞힌 문제의 비율이에요. II단원은 아직 사진이 없어요.'}));
+    h('p', {class: 'note-quiet', text: '원은 그 단원 문제 중 마지막에 맞힌 문제의 비율이에요.'}));
   mount('home', hero, h('main', {class: 'home-main gutter'}, h('div', {class: 'wrap'}, modes, units)));
 }
 
@@ -710,7 +710,31 @@ function choiceButton(q, pos, origIndex, s) {
     h('span', {class: 'n', 'aria-hidden': 'true', text: pos + 1}), h('span', {text: q.choices[origIndex]})));
 }
 /* 문제 그림: tri — 꼭짓점 A(위)·B(왼쪽 아래)·C(오른쪽 아래)와 세 변의 이름표(사랑의 삼각형) */
+/* lifecycle — 가족생활 주기별 수입(실선)·지출(점선) 곡선(교과서 그림 Ⅱ-7처럼 단계 이름만 보이고 재무 목표는 숨긴다) */
+function lifecycleFigure() {
+  const stages = ['결혼\n준비기', '가정\n형성기', '자녀\n양육기', '자녀\n교육기\n(전기)', '자녀\n교육기\n(후기)', '자녀\n독립기', '노후기'];
+  const X0 = 14, W = 94, top = 16, base = 226;
+  const svg = s('svg', {viewBox: '0 0 686 306', class: 'qfig wide', role: 'img',
+    'aria-label': '가족생활 주기별 수입과 지출 그래프: 수입 곡선은 결혼 준비기에 지출 곡선을 넘어 자녀 교육기에 가장 높고, 후기 자녀 교육기 끝에서 다시 지출 곡선 아래로 내려간다.'});
+  stages.forEach((name, i) => {
+    svg.append(s('rect', {x: X0 + i * W, y: top, width: W, height: base - top, style: `fill:${i % 2 ? 'var(--surface-2)' : 'var(--surface)'};stroke:var(--hair)`}));
+    name.split('\n').forEach((ln, j, arr) => svg.append(s('text', {x: X0 + i * W + W / 2, y: base + 26 + j * 24, 'text-anchor': 'middle', style: 'fill:var(--ink);font-size:20px;font-weight:700', text: ln})));
+  });
+  const smooth = pts => pts.map((p, i) => {
+    if (!i) return `M${p[0]},${p[1]}`;
+    const p0 = pts[Math.max(i - 2, 0)], p1 = pts[i - 1], p3 = pts[Math.min(i + 1, pts.length - 1)];
+    return `C${p1[0] + (p[0] - p0[0]) / 6},${p1[1] + (p[1] - p0[1]) / 6} ${p[0] - (p3[0] - p1[0]) / 6},${p[1] - (p3[1] - p1[1]) / 6} ${p[0]},${p[1]}`;
+  }).join(' ');
+  const inc = [[14, 222], [61, 198], [155, 140], [249, 96], [343, 74], [437, 92], [478, 116], [531, 150], [625, 196], [672, 214]];
+  const exp = [[14, 206], [61, 203], [155, 176], [249, 142], [343, 122], [437, 116], [478, 117], [531, 126], [625, 146], [672, 156]];
+  svg.append(s('path', {d: smooth(inc), style: 'fill:none;stroke:var(--blue);stroke-width:5'}),
+    s('path', {d: smooth(exp), style: 'fill:none;stroke:var(--red);stroke-width:5;stroke-dasharray:12 8'}),
+    s('text', {x: 270, y: 58, style: 'fill:var(--blue);font-size:22px;font-weight:800', text: '수입 곡선'}),
+    s('text', {x: 350, y: 160, style: 'fill:var(--red);font-size:22px;font-weight:800', text: '지출 곡선'}));
+  return h('div', {class: 'qfigbox'}, svg);
+}
 function qFigure(fig) {
+  if (fig && fig.type === 'lifecycle') return lifecycleFigure();
   if (!fig || fig.type !== 'tri') return null;
   const P = {A: [160, 34], B: [52, 196], C: [268, 196]};
   const svg = s('svg', {viewBox: '0 0 320 262', class: 'qfig', role: 'img', 'aria-label': '사랑의 삼각형 그림: ' + Object.entries(fig.edges || {}).map(([k, v]) => `${k[0]}와 ${k[1]} 사이 ${v}`).join(', ')});

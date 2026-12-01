@@ -36,7 +36,7 @@ except Exception:
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEN = os.path.join(ROOT, "work", "gen")
 QSRC = os.path.join(ROOT, "work", "qsrc")
-NUM = {"I": "1", "III": "3", "IV": "4", "V": "5", "VI": "6"}
+NUM = {"I": "1", "II": "2", "III": "3", "IV": "4", "V": "5", "VI": "6"}
 LET = "ㄱㄴㄷㄹ"
 K3 = [(0,), (1,), (0, 1), (1, 2), (0, 1, 2)]
 K3_LABEL = ["ㄱ", "ㄴ", "ㄱ, ㄴ", "ㄴ, ㄷ", "ㄱ, ㄴ, ㄷ"]
@@ -89,6 +89,8 @@ def fill(f, L=None):
 
 
 def say(tpl, name, text):
+    if "{name}" in text:  # 문장 안에 이름 자리가 따로 있으면 그대로 쓴다(예: "{name}의 예로는 … 등이 있다.")
+        return text.replace("{name}", name)
     tx = strip_dot(text) if "–" in tpl else text
     return tpl.format(name=name, fact=tx, eun=eun(name))
 
@@ -200,6 +202,8 @@ def build_table(unit, t, existing_stems):
     rng = random.Random(f"{unit}-{t['key']}")
     if t.get("special") == "lovetri":
         return lovetri(unit, t, rng)
+    if t.get("special") == "lifegraph":
+        return lifegraph(unit, t, rng)
     rows, trues, falses = statements(t, rng)
     names = [r["name"] for r in rows]
     tpl = t.get("tpl", "{name}{eun} {fact}")
@@ -212,7 +216,7 @@ def build_table(unit, t, existing_stems):
         n = 0
         for r in rows:
             for f in r["facts"]:
-                text = fill(f)
+                text = fill(f).replace("{name}", "○○")
                 if "noident" in f["flags"] or r["name"] in text or any(text[:18] in s for s in existing_stems):
                     continue
                 n += 1
@@ -239,7 +243,9 @@ def build_table(unit, t, existing_stems):
             return not need_blue or any(x["lvl"] == "blue" for x in st)
 
         # 가장 적절한 것 / 적절하지 않은 것 (문장 5개)
-        n_single = t.get("singles", max(2, min(12, round(len(T) * 0.45)))) if level == "red" else t.get("blue_singles", 2)
+        all_blue = not any(x["lvl"] == "red" for x in trues + falses)  # 파랑뿐인 표는 파랑 차례에 원래 개수만큼 만든다
+        main_pass = level == "red" or all_blue
+        n_single = t.get("singles", max(2, min(12, round(len(T) * 0.45)))) if main_pass else t.get("blue_singles", 2)
         made, c, tries = set(), 0, 0
         while c < n_single and tries < n_single * 40:
             tries += 1
@@ -272,7 +278,7 @@ def build_table(unit, t, existing_stems):
                         "ev": uniq([e2 for x, _ in opts for e2 in x["ev"]] + ev_all), "adv": True})
 
         # ㄱㄴㄷ / ㄱㄴㄷㄹ
-        n_combo = t.get("combos", max(3, min(14, round(len(T) * 0.6)))) if level == "red" else t.get("blue_combos", 2)
+        n_combo = t.get("combos", max(3, min(14, round(len(T) * 0.6)))) if main_pass else t.get("blue_combos", 2)
         made, c, tries = set(), 0, 0
         while c < n_combo and tries < n_combo * 40:
             tries += 1
@@ -377,6 +383,61 @@ def lovetri(unit, t, rng):
                     "fig": {"type": "tri", "edges": lab},
                     "bx": [f"{LET[i]}. {s}" for i, (s, _, _) in enumerate(st)],
                     "c": K3_LABEL, "a": K3.index(target) + 1, "e": expl, "ev": ev, "adv": True})
+    return out
+
+
+LG_T = [
+    "결혼 준비기의 주요 재무 목표는 결혼 자금과 주택 마련 대출이다.",
+    "가정 형성기의 주요 재무 목표는 저축이다.",
+    "자녀 교육기 후기에는 주택 확장, 자녀 교육과 함께 은퇴 준비가 재무 목표가 된다.",
+    "노후기의 주요 재무 목표는 노후 생활과 의료비이다.",
+    "자녀 독립기에는 주택 축소, 건강 관리, 자녀 독립 지원이 재무 목표가 된다.",
+    "수입 곡선과 지출 곡선이 다시 만나는 후기 자녀 교육기에 경제적 정년이 발생한다.",
+    "자녀 독립기와 노후기에는 지출이 수입보다 많다.",
+    "가정 형성기부터 자녀 교육기 전기까지는 수입이 지출보다 많다.",
+]
+LG_F = [
+    ("결혼 준비기의 주요 재무 목표는 결혼 자금과 의료비이다.", "의료비는 노후기의 재무 목표예요"),
+    ("가정 형성기의 주요 재무 목표는 은퇴 준비이다.", "가정 형성기는 저축, 은퇴 준비는 자녀 교육기 후기예요"),
+    ("경제적 정년은 자녀 독립기에 발생한다.", "경제적 정년은 후기 자녀 교육기에 발생해요(필기)"),
+    ("노후기에는 수입이 지출보다 많아 저축을 늘리기 쉽다.", "노후기에는 지출이 수입보다 많아요"),
+    ("자녀 양육기의 주요 재무 목표는 주택 축소와 건강 관리이다.", "그것은 자녀 독립기의 재무 목표예요"),
+    ("가정 형성기에는 지출이 수입보다 많으므로 대출을 늘려야 한다.", "가정 형성기에는 수입이 지출보다 많고 목표는 저축이에요"),
+]
+
+
+def lifegraph(unit, t, rng):
+    """가족생활 주기별 수입·지출 그래프 문제(기출 9번 유형)."""
+    ev = ["tb-061-02", "tb-061-03"]
+    fig = {"type": "lifecycle"}
+    head = "그림은 가족생활 주기별 수입과 지출을 나타낸 것이다. "
+    out = []
+    for n in range(1, t.get("count", 8) + 1):
+        target = rng.choice(K3)
+        tp, fp = rng.sample(LG_T, 3), rng.sample(LG_F, 3)
+        st = [(tp.pop(), True, None) if i in target else (*fp.pop(), False) for i in range(3)]
+        st = [(a, b, c) if len((a, b, c)) == 3 and isinstance(b, bool) else (a, False, b) for a, b, c in st]
+        expl = f"정답은 {K3_LABEL[K3.index(target)]}이에요." + "".join(f" {LET[i]}: {w}." for i, (_, tv, w) in enumerate(st) if not tv)
+        out.append({"id": f"{unit}-lifegraph-c{n:02d}", "t": "combo", "s": head + "이에 대한 설명으로 옳은 것만을 <보기>에서 있는 대로 고른 것은?",
+                    "fig": fig, "bx": [f"{LET[i]}. {s}" for i, (s, _, _) in enumerate(st)], "c": K3_LABEL, "a": K3.index(target) + 1,
+                    "e": expl, "ev": ev, "adv": True})
+    for n in range(1, t.get("count", 8) // 2 + 1):
+        best = n % 2 == 1
+        if best:
+            right = rng.choice(LG_T); wrong = rng.sample(LG_F, 4)
+            opts = [(right, True, "")] + [(s, False, w) for s, w in wrong]
+        else:
+            right = rng.sample(LG_T, 4); w1 = rng.choice(LG_F)
+            opts = [(s, True, "") for s in right] + [(w1[0], False, w1[1])]
+        rng.shuffle(opts)
+        ans = next(i for i, (_, tv, _) in enumerate(opts) if tv == best) + 1
+        if best:
+            e = f"옳은 것: ‘{right}’ / 틀린 것: " + " ".join(f"‘{short(s)}’ → {w}." for s, tv, w in opts if not tv)
+        else:
+            e = f"틀린 것: ‘{w1[0]}’ → {w1[1]}."
+        out.append({"id": f"{unit}-lifegraph-s{n:02d}", "t": "correct" if best else "incorrect",
+                    "s": head + f"가족생활 주기에 따른 수입과 지출의 특징에 대한 설명으로 {'가장 적절한' if best else '적절하지 않은'} 것은?",
+                    "fig": fig, "c": [s for s, _, _ in opts], "a": ans, "e": e, "ev": ev, "adv": True})
     return out
 
 

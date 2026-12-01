@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for path in sys.argv[1:]:
     new = json.load(open(path, encoding='utf-8'))
     unit = os.path.basename(path).split('.')[0]
-    num = {'I': '1', 'III': '3', 'IV': '4', 'V': '5', 'VI': '6'}[unit]
+    num = {'I': '1', 'II': '2', 'III': '3', 'IV': '4', 'V': '5', 'VI': '6'}[unit]
     dst = os.path.join(ROOT, 'work', 'qsrc', num + '.json')
     qs = json.load(open(dst, encoding='utf-8'))
     pos = {q['id']: i for i, q in enumerate(qs)}

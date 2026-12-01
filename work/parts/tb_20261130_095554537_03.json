@@ -1,0 +1,38 @@
+{
+ "photo": {
+  "file": "KakaoTalk_20261130_095554537_03.jpg",
+  "source": "textbook",
+  "rot": 0,
+  "pages": [
+   68
+  ]
+ },
+ "defaults": {
+  "unit": "II. 소비자와 생활 복지",
+  "section": "인공지능과 만나기 · 로보어드바이저",
+  "page": 68
+ },
+ "items": [
+  {
+   "id": "tb-068-01",
+   "text": "‘로보어드바이저(robo-advisor)’는 로봇(robot)과 투자 전문가(advisor)의 합성어이다. 온라인 자산 관리 서비스의 한 종류로, 고객이 직접 입력한 정보를 바탕으로 포트폴리오를 자동으로 만들어 주고 관리하며 개인별 위험 감수 성향을 고려한 자산 배분 전략에 따라 포트폴리오를 구성한다.",
+   "level": "blue",
+   "mark": "underline",
+   "keywords": [
+    "로보어드바이저",
+    "로봇(robot)과 투자 전문가(advisor)",
+    "포트폴리오를 자동으로",
+    "위험 감수 성향"
+   ],
+   "confidence": "high",
+   "note": "파란 밑줄",
+   "star": false,
+   "region": [
+    0.3,
+    0.32,
+    0.8,
+    0.55
+   ]
+  }
+ ]
+}

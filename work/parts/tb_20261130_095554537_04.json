@@ -1,0 +1,172 @@
+{
+ "photo": {
+  "file": "KakaoTalk_20261130_095554537_04.jpg",
+  "source": "textbook",
+  "rot": 0,
+  "pages": [
+   69
+  ]
+ },
+ "defaults": {
+  "unit": "II. 소비자와 생활 복지",
+  "section": "스스로 정리 · 내용 확인(O/X)",
+  "page": 69,
+  "kind": "problem",
+  "note_prefix": "단원 정리 문제 + 내가 고른 답. "
+ },
+ "items": [
+  {
+   "id": "tb-069-01",
+   "text": "[O/X] 저출생·고령화로 노부모 부양 부담이 작아졌다. — 내가 고른 답: X",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "노부모 부양 부담"
+   ],
+   "confidence": "high",
+   "note": "X에 동그라미",
+   "star": false,
+   "region": [
+    0.15,
+    0.2,
+    0.32,
+    0.35
+   ],
+   "answer": "X"
+  },
+  {
+   "id": "tb-069-02",
+   "text": "[O/X] 생활 설계는 미래보다는 현재의 안정적인 삶을 위한 것이다. — 내가 고른 답: X",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "현재의 안정적인 삶"
+   ],
+   "confidence": "high",
+   "note": "X에 동그라미",
+   "star": false,
+   "region": [
+    0.32,
+    0.2,
+    0.5,
+    0.35
+   ],
+   "answer": "X"
+  },
+  {
+   "id": "tb-069-03",
+   "text": "[O/X] 청소년기는 경제적 자립을 이루는 시기이다. — 내가 고른 답: X",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "경제적 자립"
+   ],
+   "confidence": "high",
+   "note": "X에 동그라미(경제적 자립은 성년기 과업)",
+   "star": false,
+   "region": [
+    0.5,
+    0.2,
+    0.66,
+    0.35
+   ],
+   "answer": "X"
+  },
+  {
+   "id": "tb-069-04",
+   "text": "[O/X] 경제적 자립은 단순히 취업을 하거나 돈을 버는 능력을 의미한다. — 내가 고른 답: X",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "취업을 하거나 돈을 버는 능력"
+   ],
+   "confidence": "high",
+   "note": "X에 동그라미",
+   "star": false,
+   "region": [
+    0.15,
+    0.38,
+    0.32,
+    0.55
+   ],
+   "answer": "X"
+  },
+  {
+   "id": "tb-069-05",
+   "text": "[O/X] 예상치 못한 위기가 오더라도 재무 설계가 잘되어 있다면 슬기롭게 대응할 수 있다. — 내가 고른 답: O",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "재무 설계"
+   ],
+   "confidence": "high",
+   "note": "O에 동그라미",
+   "star": false,
+   "region": [
+    0.32,
+    0.38,
+    0.5,
+    0.55
+   ],
+   "answer": "O"
+  },
+  {
+   "id": "tb-069-06",
+   "text": "[O/X] 재무 설계 과정은 재무 상태의 분석과 평가로부터 시작된다. — 내가 고른 답: O",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "재무 상태의 분석과 평가"
+   ],
+   "confidence": "high",
+   "note": "O에 동그라미",
+   "star": false,
+   "region": [
+    0.5,
+    0.38,
+    0.66,
+    0.55
+   ],
+   "answer": "O"
+  },
+  {
+   "id": "tb-069-07",
+   "text": "[O/X] 소비자 안전은 소비자 기본법에서 보장하고 있는 소비자의 기본적인 권리이다. — 내가 고른 답: O",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "소비자 기본법",
+    "기본적인 권리"
+   ],
+   "confidence": "high",
+   "note": "O에 동그라미",
+   "star": false,
+   "region": [
+    0.66,
+    0.38,
+    0.82,
+    0.55
+   ],
+   "answer": "O"
+  },
+  {
+   "id": "tb-069-08",
+   "text": "[O/X] 소비자 안전 문제로 발생하는 피해는 언제, 어디서, 누구에게 일어날지 예측 가능하다. — 내가 고른 답: X",
+   "level": "blue",
+   "mark": "circle",
+   "keywords": [
+    "예측 가능하다"
+   ],
+   "confidence": "high",
+   "note": "X에 동그라미(예측하기 어려워 예방이 중요)",
+   "star": false,
+   "region": [
+    0.35,
+    0.55,
+    0.52,
+    0.72
+   ],
+   "answer": "X"
+  }
+ ]
+}
