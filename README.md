@@ -20,6 +20,7 @@
 | `work/qsrc/*.json` | 문제 원본(단원별, 짧은 키) |
 | `work/adv/*.json` | 심화 문제 원본(단원별) — `tools/add_adv.py`가 `work/qsrc`에 붙인다 |
 | `work/gen/*.json` | 사실 표(이름 ↔ 빨강 사실). `tools/gen_questions.py`가 `work/qsrc/<번호>g.json` 문제를 만든다 |
+| `work/final/*.json` | 시험 직전 대비 원본: 빨간펜 문장(참)과 한 군데만 바꾼 문장(거짓). `tools/gen_final.py`가 `work/qsrc/<번호>f.json`(단원당 50문제)을 만든다 |
 | `data/items.json` | 판독 항목 — 두 앱이 같이 쓴다 |
 | `data/questions.json` | 문제 — `build_questions.py`가 만든다 |
 | `data/units.json` | 단원 순서와 쪽 범위 |
@@ -93,6 +94,7 @@
 | `tools/build_questions.py` | 문제 원본 → `data/questions.json`(등급·출처·별표는 근거 항목에서 계산, `"adv": true`는 심화) |
 | `tools/add_adv.py` | `work/adv/<단원>.json`의 심화 문제를 `work/qsrc`에 붙이기(같은 id는 바꿈) |
 | `tools/gen_questions.py` | 사실 표 → 해당 찾기 문제 + ㄱㄴㄷㄹ 조합 문제(선지 ㄱ / ㄱ, ㄷ / ㄴ, ㄷ, ㄹ …). 같은 입력이면 늘 같은 결과 |
+| `tools/gen_final.py` | `work/final` → 시험 직전 대비 300문제(단원당 적절하지 않은 것 15 · 가장 적절한 것 10 · ㄱㄴㄷ 17 · ㄱㄴㄷㄹ 8). 해설에 바뀐 낱말을 ‘A’가 아니라 ‘B’로 자동 표시 |
 | `tools/validate.py` | 보기 5개, 정답 번호, 근거 id, 중복 id, 가릴 말 등 검사 |
 | `tools/build_site.py` | `web/page.html` → GitHub Pages용 `index.html`, 오프라인용 `sw.js`(캐시 버전 자동) |
 
@@ -109,6 +111,17 @@
 - 파랑 수준의 세부 내용도 선지에 쓴다(서비스용 로봇 분류, 부생 수소, 레벨 4·5 설명, BT 분야 예).
 - 시험지에 학교 저작권 표시가 있어 기출 문항 자체는 사이트에 올리지 않고, 같은 형식으로 새로 쓴다.
 - 앱: 퀴즈 첫 화면 ‘실전 모의고사 30문항 · 100점’이 위 배점대로 뽑고 채점한다(questions.json의 pt).
+
+## 시험 직전 대비 300문제
+
+- 단원마다 50문제, 빨강 근거만. 오답 선지는 모두 빨간펜 문장에서 **한 군데만** 바꾼 것:
+  낱말(증편→절편, 좌식→입식), 목록 속 하나(태국 음식에 카오야), 시기·생애 주기·나라·유형 붙이기,
+  방향 뒤집기(높다↔낮다, 증가↔감소, 앞↔뒤), 짝 바꾸기(남자 굴건제복↔여자 대수 장군), 지엽 숫자(총 7단계, 120°, 15°, 1 : 10).
+- ㄱㄴㄷ 정답은 ㄱ / ㄴ / ㄱ, ㄴ / ㄴ, ㄷ / ㄱ, ㄴ, ㄷ을 고르게 돌린다(기출에 ‘모두 옳음’이 3번 나옴).
+- 앱 퀴즈 화면의 ‘시험 직전 300문제만 내기’(기본 켜짐)를 켜면 연습·틀린 문제·모의고사가 모두 이 300문제에서 나오고,
+  ‘직전 대비 이어 풀기’로 단원 순서대로 25문제씩 안 푼 것부터 푼다.
+- 고치는 법: `work/final/<단원>.json`의 문장을 고치고 `python -I tools/gen_final.py` → `build_questions.py` → `build_site.py`.
+  거짓 문장에 `[문장, 해설]`로 해설을 직접 달 수 있다(목록 바꾸기처럼 자동 비교가 어색할 때).
 
 ## GitHub Pages 배포
 

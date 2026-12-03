@@ -103,7 +103,7 @@ async function loadData() {
 /* ---------- 기록(이 기기) ---------- */
 // 파랑 문제는 기본으로 낸다(기출이 파랑 세부 내용도 선지에 써서). bv: 이 기본값을 이미 적용했는지 — 한 번 켠 뒤에는 사용자가 끈 대로 둔다
 const S = {q: {}, w: {}, meta: {includeBlue: true, examDate: DEFAULT_EXAM, mt: 0, bv: 1}};
-let ui = {mode: '', unit: '', tab: 'red', weakOnly: false, query: '', size: 'm', theme: '', quizUnits: null};
+let ui = {mode: '', unit: '', tab: 'red', weakOnly: false, query: '', size: 'm', theme: '', quizUnits: null, finalOnly: true};
 
 function loadLocal() {
   try {
@@ -269,9 +269,11 @@ function setMeta(patch) {
   S.meta = Object.assign({}, S.meta, patch, {mt: Date.now()}); saveLocal(); Remote.put('meta', S.meta);
 }
 const levelOk = q => q.level === 'red' || S.meta.includeBlue;
-const poolOk = q => levelOk(q) && (!ui.advOnly || q.advanced); // 새로 뽑을 때만 '심화만'을 따른다
-function unitStats(unit) {
-  const qs = D.qs.filter(q => (!unit || q.unit === unit) && levelOk(q));
+// 시험 직전 대비 300문제(단원당 50, 빨강만, 한 낱말 바꾼 오답) — 켜 두면 문제 앱은 이 300문제만 쓴다
+const finalOk = q => !ui.finalOnly || !!q.final;
+const poolOk = q => levelOk(q) && finalOk(q) && (!ui.advOnly || q.advanced); // 새로 뽑을 때만 '심화만'을 따른다
+function unitStats(unit, onlyFinal) {
+  const qs = D.qs.filter(q => (!unit || q.unit === unit) && levelOk(q) && (!onlyFinal || q.final));
   let r = 0, x = 0, known = 0, seen = 0;
   for (const q of qs) { const p = S.q[q.id]; if (!p) continue; seen++; r += p.r; x += p.x; if (p.l === 1) known++; }
   const weakItems = D.items.filter(i => (!unit || i.unit === unit) && isWeak(i.id)).length;
@@ -280,10 +282,22 @@ function unitStats(unit) {
 function todayCount() { const t0 = todayStart(); return Object.values(S.q).filter(p => p.t >= t0).length; }
 function dueWrong(units) {
   const now = Date.now();
-  return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q)).filter(q => { const p = S.q[q.id]; return p && p.l === 0 && p.d <= now; });
+  return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q) && finalOk(q)).filter(q => { const p = S.q[q.id]; return p && p.l === 0 && p.d <= now; });
 }
 function hardList(units) {
-  return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q) && isHardQ(q.id));
+  return D.qs.filter(q => (!units || units.includes(q.unit)) && levelOk(q) && finalOk(q) && isHardQ(q.id));
+}
+/* 직전 대비 이어 풀기: 고른 단원의 300문제를 단원·번호 순서대로, 안 푼 것부터 25개씩.
+ * 다 풀었으면 틀린 것(다시 볼 때가 안 됐어도)과 ‘어려움’ 표시한 것을 앞세운다. */
+const FINAL_STEP = 25;
+function finalLeft(units) {
+  return D.qs.filter(q => q.final && units.includes(q.unit) && !S.q[q.id]);
+}
+function pickFinal(units) {
+  const left = finalLeft(units);
+  if (left.length) return left.slice(0, FINAL_STEP).map(q => q.id);
+  const weak = D.qs.filter(q => q.final && units.includes(q.unit)).filter(q => { const p = S.q[q.id]; return p && (p.l === 0 || p.h); });
+  return shuffle(weak.map(q => q.id)).slice(0, FINAL_STEP);
 }
 function examDday() {
   const d = new Date((S.meta.examDate || DEFAULT_EXAM) + 'T00:00:00');
@@ -646,8 +660,12 @@ function renderQuiz() {
   const avail = D.units.filter(u => D.qs.some(q => q.unit === u));
   const due = dueWrong(units);
   const hard = hardList(units);
-  const all = unitStats(null);
+  const all = unitStats(null, ui.finalOnly);
   const dd = examDday();
+  const fin = !!ui.finalOnly;
+  const finLeft = finalLeft(units).length;
+  const finAll = D.qs.filter(q => q.final && units.includes(q.unit)).length;
+  const finWeak = fin && !finLeft ? pickFinal(units).length : 0;
   const pick = h('div', {class: 'unitpick', role: 'group', 'aria-label': '출제 단원'},
     avail.map(u => h('button', {type: 'button', 'aria-pressed': String(units.includes(u)), onclick: () => {
       let sel = quizUnits().slice();
@@ -658,10 +676,15 @@ function renderQuiz() {
     h('span', {class: 'sw', 'aria-hidden': 'true', style: {background: S.meta.includeBlue ? 'var(--blue)' : null}}), '파랑 항목 문제도 내기');
   const advBtn = h('button', {class: 'toggle', type: 'button', 'aria-pressed': String(!!ui.advOnly), onclick: () => { ui.advOnly = !ui.advOnly; saveUi(); renderQuiz(); }},
     h('span', {class: 'sw', 'aria-hidden': 'true', style: {background: ui.advOnly ? 'var(--accent)' : null}}), '심화 문제만 내기');
-  const inRange = D.qs.filter(q => units.includes(q.unit) && levelOk(q));
+  const finBtn = h('button', {class: 'toggle', type: 'button', 'aria-pressed': String(fin), onclick: () => { ui.finalOnly = !fin; saveUi(); renderQuiz(); }},
+    h('span', {class: 'sw', 'aria-hidden': 'true', style: {background: fin ? 'var(--red)' : null}}), '시험 직전 300문제만 내기');
+  const inRange = D.qs.filter(q => units.includes(q.unit) && levelOk(q) && finalOk(q));
   const nAdv = inRange.filter(q => q.advanced).length;
   const nPool = ui.advOnly ? nAdv : inRange.length;
   const start = n => startSession({mode: 'practice', qids: pickPractice(n, units), title: `${n}문제 연습`});
+  const finStart = h('button', {class: 'btn big full', type: 'button', disabled: !(finLeft || finWeak) || null,
+    onclick: () => startSession({mode: 'practice', qids: pickFinal(units), title: finLeft ? '직전 대비 이어 풀기' : '직전 대비 틀린·어려운 문제'})},
+    finLeft ? `직전 대비 이어 풀기 · 남은 ${finLeft}/${finAll}` : `직전 대비 틀린·어려운 문제 (${finWeak})`);
   const body = h('div', {class: 'quiz'},
     h('section', {class: 'qhome-hero'},
       h('h1', null, ddayText(dd), ' · 오늘 ', String(todayCount()), '문제 풀었어요'),
@@ -672,7 +695,9 @@ function renderQuiz() {
         h('div', {class: 'stat'}, h('b', {text: all.weakItems}), h('span', {text: '약점 항목'})))),
     h('section', {class: 'panel'},
       h('h2', {text: '시작하기'}),
+      fin ? h('p', {class: 'note-quiet', text: '직전 대비 300문제: 빨간펜 문장에서 낱말 하나·시기·나라·숫자·방향만 바꾼 오답으로 만들었어요. 해설에서 ‘무엇이 아니라 무엇’인지 꼭 확인하세요.'}) : null,
       h('div', {class: 'startgrid'},
+        fin ? finStart : null,
         h('button', {class: 'btn big', type: 'button', onclick: () => start(10)}, '10문제'),
         h('button', {class: 'btn big', type: 'button', onclick: () => start(20)}, '20문제'),
         h('button', {class: 'btn big quiet full', type: 'button', disabled: !due.length || null, onclick: () => startSession({mode: 'practice', qids: shuffle(due.map(q => q.id)).slice(0, 20), title: '틀린 문제 다시'})}, `틀린 문제 다시 풀기 (${due.length})`),
@@ -681,13 +706,13 @@ function renderQuiz() {
         h('button', {class: 'btn big ghost full', type: 'button', onclick: () => startSession({mode: 'mock', qids: pickMock(units), title: '모의고사'})}, `모의고사 ${MOCK_N}문항 · 시간 제한 없음`)),
       h('p', {class: 'note-quiet', text: '실전 모의고사는 지난 시험처럼 30문항이고, ㄱㄴㄷ 조합 3.9점 · 긴 문장 고르기 3.4점 · 이름 고르기 2.8점으로 채점해요.'})),
     h('section', {class: 'panel'},
-      h('h2', {text: '풀 범위'}), pick, blueBtn, advBtn,
-      h('p', {class: 'note-quiet', text: ui.advOnly ? `지금 범위의 심화 문제 ${nPool}개` : `지금 범위의 문제 ${nPool}개 (심화 ${nAdv}개)`}),
+      h('h2', {text: '풀 범위'}), pick, finBtn, fin ? null : blueBtn, fin ? null : advBtn,
+      h('p', {class: 'note-quiet', text: fin ? `지금 범위의 직전 대비 문제 ${nPool}개 (단원마다 50개, 빨강만)` : ui.advOnly ? `지금 범위의 심화 문제 ${nPool}개` : `지금 범위의 문제 ${nPool}개 (심화 ${nAdv}개)`}),
       h('p', {class: 'note-quiet', text: '문제를 풀다가 헷갈렸으면 아래쪽 ‘어려움’을 눌러 두세요. 맞혔어도 다음 날 다시 나오고, 근거 항목은 공부 앱에서 약점으로 보여요.'})),
     h('section', {class: 'panel'},
       h('h2', {text: '단원별 정답률'}),
       h('div', {class: 'accbars'}, avail.map(u => {
-        const st = unitStats(u);
+        const st = unitStats(u, fin);
         return h('div', {class: 'accrow'},
           h('span', {class: 'nm', text: `${unitRoman(u)}. ${unitTitle(u)}`}),
           h('span', {class: 'track', role: 'img', 'aria-label': `정답률 ${st.acc}%`}, h('i', {style: {width: (st.r + st.x ? st.acc : 0) + '%'}})),
@@ -786,7 +811,7 @@ function renderQuestion() {
       h('span', {class: 'chip', text: unitRoman(q.unit) + '단원'}),
       h('span', {class: 'chip', text: TYPE_LABEL[q.type] || q.type}),
       q.level === 'blue' ? h('span', {class: 'chip blue', text: '파랑'}) : null,
-      q.advanced ? h('span', {class: 'chip adv', text: '심화'}) : null,
+      q.final ? h('span', {class: 'chip red', text: '직전 대비'}) : q.advanced ? h('span', {class: 'chip adv', text: '심화'}) : null,
       s.exam && q.pt ? h('span', {class: 'chip', text: `[${q.pt}점]`}) : null,
       q.star ? h('span', {class: 'chip star', text: '☆ 중요'}) : null,
       entry.again ? h('span', {class: 'chip weak', text: '다시 나온 문제'}) : null),

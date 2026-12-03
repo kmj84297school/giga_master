@@ -10,6 +10,7 @@
   출처: 교과서 쪽수와 유인물 이름을 모아서 적는다
 - 조합형은 보기 순서를 섞지 않는다(shuffle: false). "noshuffle": true도 같다.
 - "adv": true → 심화 문제(advanced). 앱에서 '심화' 표시, 연습·모의고사에서 앞세운다.
+- "final": true → 시험 직전 대비 300문제(tools/gen_final.py). 앱의 '직전 300' 범위.
 
 사용법 (프로젝트 루트에서)
   python -I tools/build_questions.py
@@ -91,6 +92,8 @@ def main():
                 q["shuffle"] = False
             if r.get("adv"):
                 q["advanced"] = True
+            if r.get("final"):
+                q["final"] = True
             if r.get("fig"):
                 q["fig"] = r["fig"]
             # 실전 배점(기출 1학기 2차): ㄱㄴㄷ 조합·그림 3.9, 긴 문장 선지·계산 3.4, 이름 고르기 2.8
