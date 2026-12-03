@@ -1,5 +1,7 @@
 {
  "unit": "II",
+ "include": ["II-P01", "II-P03", "II-P04", "II-P07", "II-P11", "II-P13", "II-P15",
+             "II-lifegraph-c01", "II-lifegraph-c05", "II-lifegraph-c07", "II-lifegraph-s02", "II-lifegraph-s04"],
  "topics": [
   {"name": "개인 생애 주기별 발달 과업", "about": "개인 생애 주기별 발달 과업", "e": [
    ["개인 생애 주기는 영유아기, 아동기, 청소년기, 성년기, 중년기, 노년기로 구분할 수 있다.",

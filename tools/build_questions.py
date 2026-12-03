@@ -49,6 +49,13 @@ def main():
     with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
         items = {it["id"]: it for it in json.load(f)}
     out, seen, problems = [], set(), []
+    # 직전 대비에 그대로 넣는 기존 문제(제시문·그림): work/final/<단원>.json의 "include"
+    final_inc = set()
+    fdir = os.path.join(ROOT, "work", "final")
+    for fn in sorted(os.listdir(fdir)) if os.path.isdir(fdir) else []:
+        if fn.endswith(".json"):
+            with open(os.path.join(fdir, fn), encoding="utf-8") as f:
+                final_inc.update(json.load(f).get("include", []))
     files = sorted(fn for fn in os.listdir(SRC) if fn.endswith(".json")) if os.path.isdir(SRC) else []
     for fn in files:
         with open(os.path.join(SRC, fn), encoding="utf-8") as f:
@@ -92,7 +99,7 @@ def main():
                 q["shuffle"] = False
             if r.get("adv"):
                 q["advanced"] = True
-            if r.get("final"):
+            if r.get("final") or qid in final_inc:
                 q["final"] = True
             if r.get("fig"):
                 q["fig"] = r["fig"]

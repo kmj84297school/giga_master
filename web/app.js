@@ -290,8 +290,11 @@ function hardList(units) {
 /* 직전 대비 이어 풀기: 고른 단원의 300문제를 단원·번호 순서대로, 안 푼 것부터 25개씩.
  * 다 풀었으면 틀린 것(다시 볼 때가 안 됐어도)과 ‘어려움’ 표시한 것을 앞세운다. */
 const FINAL_STEP = 25;
+// 단원 안에서는 제시문·그림·문장 문제가 섞이도록 id로 정한 고정 순서(매번 같음)
+const mixKey = id => { let x = 7; for (const c of id) x = (x * 31 + c.charCodeAt(0)) % 1000003; return x; };
 function finalLeft(units) {
-  return D.qs.filter(q => q.final && units.includes(q.unit) && !S.q[q.id]);
+  return D.qs.filter(q => q.final && units.includes(q.unit) && !S.q[q.id])
+    .sort((a, b) => D.units.indexOf(a.unit) - D.units.indexOf(b.unit) || mixKey(a.id) - mixKey(b.id));
 }
 function pickFinal(units) {
   const left = finalLeft(units);
@@ -758,8 +761,110 @@ function lifecycleFigure() {
     s('text', {x: 350, y: 160, style: 'fill:var(--red);font-size:22px;font-weight:800', text: '지출 곡선'}));
   return h('div', {class: 'qfigbox'}, svg);
 }
+/* 직전 대비 그림 문제: ondol(온돌 구조) · steps(공학적 문제 해결 7단계, 빈칸) · ortho(제3각법 배치) · paper(A0 나누기) · ml(기계 학습 3가지) */
+const svgT = (x, y, t, o = {}) => s('text', {x, y, 'text-anchor': o.anchor || 'middle', transform: o.rotate ? `rotate(${o.rotate} ${x} ${y})` : null,
+  style: `fill:${o.fill || 'var(--ink)'};font-size:${o.size || 18}px;font-weight:${o.weight || 700}`, text: t});
+const svgMark = (x, y, t) => s('g', null, s('circle', {cx: x, cy: y, r: 18, style: 'fill:var(--surface);stroke:var(--ink);stroke-width:1.5'}), svgT(x, y + 7, t, {size: 21}));
+const svgArrowDefs = (...pairs) => s('defs', null, pairs.map(([id, color]) => s('marker', {id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse'},
+  s('path', {d: 'M0,0 L10,5 L0,10 z', style: `fill:${color}`}))));
+const LINE = 'stroke:var(--ink);stroke-width:2;fill:none';
+const STONE = 'fill:var(--surface-2);stroke:var(--ink);stroke-width:1.5';
+function ondolFigure() {
+  const svg = s('svg', {viewBox: '0 0 640 318', class: 'qfig wide', role: 'img',
+    'aria-label': '온돌 구조 그림: 왼쪽 아궁이에서 나온 열기가 ㉠을 넘어 구들장 아래 ㉡을 지나고, ㉢을 넘어 굴뚝 아래 움푹한 ㉣로 내려간 뒤 ㉤으로 빠져나간다. (가)는 아래에서 구들장으로 들어가는 열, (나)는 구들장에서 방으로 퍼지는 열, (다)는 방 안 공기가 도는 모습이다.'});
+  svg.append(svgArrowDefs(['qa-heat', 'var(--red)'], ['qa-ink', 'var(--ink)']),
+    s('rect', {x: 110, y: 24, width: 420, height: 96, style: 'fill:none;stroke:var(--hair);stroke-width:2'}), svgT(142, 58, '방', {fill: 'var(--muted)', size: 22}),
+    s('rect', {x: 110, y: 118, width: 420, height: 26, style: STONE}), svgT(196, 139, '구들장', {size: 19}),
+    s('path', {d: 'M12,212 H514 V262 H600 V20', style: LINE}), s('path', {d: 'M556,20 H606 M562,20 V142 H530', style: LINE}),
+    s('path', {d: 'M34,212 V176 Q34,158 52,158 H90 Q108,158 108,176 V212', style: 'fill:var(--surface-2);stroke:var(--ink);stroke-width:2'}),
+    s('path', {d: 'M58,208 C48,192 60,182 66,166 C72,182 86,190 78,208 Z', style: 'fill:var(--red);opacity:.85'}),
+    svgT(71, 242, '아궁이', {size: 20}),
+    s('rect', {x: 116, y: 186, width: 22, height: 26, style: STONE}),
+    s('rect', {x: 492, y: 182, width: 20, height: 30, style: STONE}),
+    s('path', {d: 'M84,194 C100,178 116,166 142,170 L486,170 C504,166 516,176 520,196 L540,238 C552,252 568,250 580,232 L581,40',
+      style: 'fill:none;stroke:var(--red);stroke-width:3;stroke-dasharray:9 6', 'marker-end': 'url(#qa-heat)'}),
+    s('g', null, [300, 330, 360].map(x => s('path', {d: `M${x},166 V150`, style: 'stroke:var(--red);stroke-width:2.5;fill:none', 'marker-end': 'url(#qa-heat)'}))),
+    svgT(384, 166, '(가)', {anchor: 'start', size: 21}),
+    s('g', null, [250, 280, 310].map(x => s('path', {d: `M${x},114 q7,-7 0,-14 q-7,-7 0,-14 q7,-6 0,-12`, style: 'stroke:var(--red);stroke-width:2.5;fill:none', 'marker-end': 'url(#qa-heat)'}))),
+    svgT(326, 96, '(나)', {anchor: 'start', size: 21}),
+    s('path', {d: 'M420,94 A26,26 0 1,1 462,94', style: 'stroke:var(--blue);stroke-width:2.5;fill:none', 'marker-end': 'url(#qa-ink)'}),
+    svgT(474, 80, '(다)', {anchor: 'start', size: 21}),
+    s('path', {d: 'M127,277 V200 M250,277 V190 M470,278 L500,200 M557,281 V248 M607,90 H590', style: 'stroke:var(--ink);stroke-width:1.2;fill:none'}),
+    svgMark(127, 294, '㉠'), svgMark(250, 294, '㉡'), svgMark(470, 294, '㉢'), svgMark(557, 296, '㉣'), svgMark(619, 90, '㉤'));
+  return h('div', {class: 'qfigbox'}, svg);
+}
+function stepsFigure(fig) {
+  // 휴대폰에서 글자가 작아지지 않게 2열 지그재그: ①→② ↓ ④←③ ↓ ⑤→⑥ ↓ ⑦
+  const names = ['사용자\n요구 확인', '공학적\n문제 정의', '아이디어\n창출', '최적의\n아이디어 평가', '구체적 계획\n및 설계', '실행', '평가'];
+  const L = 6, R = 184, W = 150, H = 58;
+  const pos = [[L, 6], [R, 6], [R, 90], [L, 90], [L, 174], [R, 174], [R, 258]];
+  const blanks = fig.blanks || {};
+  const svg = s('svg', {viewBox: '0 0 340 322', class: 'qfig', role: 'img',
+    'aria-label': '공학적 문제 해결 과정 7단계: ' + names.map((n, i) => blanks[i] || n.replace('\n', ' ')).join(' → ')});
+  svg.append(svgArrowDefs(['qa-step', 'var(--muted)']));
+  names.forEach((n, i) => {
+    const [x, y] = pos[i], b = blanks[i];
+    svg.append(s('rect', {x, y, width: W, height: H, rx: 10, style: b ? 'fill:var(--surface);stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4' : 'fill:var(--surface-2);stroke:var(--ink);stroke-width:1.5'}),
+      svgT(x + 9, y + 19, '①②③④⑤⑥⑦'[i], {anchor: 'start', size: 14, fill: 'var(--muted)'}));
+    if (b) svg.append(svgT(x + W / 2 + 6, y + 38, b, {size: 22, fill: 'var(--accent)', weight: 800}));
+    else n.split('\n').forEach((ln, j, a) => svg.append(svgT(x + W / 2 + 6, y + (a.length > 1 ? 25 + j * 21 : 36), ln, {size: 16})));
+  });
+  const ar = d => s('path', {d, style: 'stroke:var(--muted);stroke-width:2.5;fill:none', 'marker-end': 'url(#qa-step)'});
+  const cxL = L + W / 2, cxR = R + W / 2;
+  svg.append(ar(`M${L + W + 2},35 H${R - 3}`), ar(`M${cxR},66 V87`), ar(`M${R - 2},119 H${L + W + 3}`), ar(`M${cxL},150 V171`),
+    ar(`M${L + W + 2},203 H${R - 3}`), ar(`M${cxR},234 V255`));
+  return h('div', {class: 'qfigbox'}, svg);
+}
+function orthoFigure() {
+  const svg = s('svg', {viewBox: '0 0 330 330', class: 'qfig', role: 'img',
+    'aria-label': '정투상도: 가운데 아래 (나)는 L자 모양, 그 위 (가)는 세로 선이 있는 직사각형, (나)의 오른쪽 (다)는 가로 선이 있는 정사각형이다.'});
+  const thin = 'stroke:var(--hair);stroke-width:1.2;stroke-dasharray:4 4;fill:none';
+  const face = 'fill:var(--surface-2);stroke:var(--ink);stroke-width:2';
+  svg.append(s('path', {d: 'M60,180 V220 M120,180 V220 M180,180 V220 M180,220 H210 M180,260 H210', style: thin}),
+    s('rect', {x: 60, y: 100, width: 120, height: 80, style: face}), s('path', {d: 'M120,100 V180', style: LINE}),
+    s('polygon', {points: '60,300 180,300 180,260 120,260 120,220 60,220', style: face}),
+    s('rect', {x: 210, y: 220, width: 80, height: 80, style: face}), s('path', {d: 'M210,260 H290', style: LINE}),
+    svgT(120, 88, '(가)', {size: 20}), svgT(120, 324, '(나)', {size: 20}), svgT(250, 324, '(다)', {size: 20}));
+  return h('div', {class: 'qfigbox'}, svg);
+}
+function paperFigure() {
+  const svg = s('svg', {viewBox: '0 0 420 300', class: 'qfig', role: 'img',
+    'aria-label': 'A0 용지를 나눈 그림: 왼쪽 절반이 (가), 오른쪽 위가 (나), 오른쪽 아래 왼쪽이 (다), 오른쪽 아래 오른쪽 위가 (라)이다.'});
+  svg.append(s('rect', {x: 44, y: 34, width: 357, height: 252, style: 'fill:var(--surface-2);stroke:var(--ink);stroke-width:2'}),
+    s('path', {d: 'M222,34 V286 M222,160 H401 M311,160 V286 M311,223 H401', style: LINE}),
+    svgT(222, 24, '1189 mm', {size: 15, fill: 'var(--muted)'}), svgT(28, 160, '841 mm', {size: 15, fill: 'var(--muted)', rotate: -90}),
+    svgT(133, 168, '(가)', {size: 24}), svgT(311, 105, '(나)', {size: 24}), svgT(266, 231, '(다)', {size: 22}), svgT(356, 199, '(라)', {size: 20}));
+  return h('div', {class: 'qfigbox'}, svg);
+}
+function mlFigure() {
+  // 위: (가)·(나) 두 칸, 아래: (다) 한 칸 — 휴대폰 폭(340)에 맞춤
+  const svg = s('svg', {viewBox: '0 0 340 344', class: 'qfig', role: 'img',
+    'aria-label': '기계 학습 그림: (가)는 사진마다 고양이·강아지 정답 표가 붙어 있다. (나)는 정답 표 없이 비슷한 것끼리 묶여 있다. (다)는 인공지능이 환경에 행동하고 보상(+/−)을 받는다.'});
+  svg.append(svgArrowDefs(['qa-ml', 'var(--ink)'], ['qa-ml-r', 'var(--red)']));
+  const shape = (kind, x, y) => kind === 'o' ? s('circle', {cx: x, cy: y, r: 15, style: STONE}) : s('polygon', {points: `${x},${y - 16} ${x - 16},${y + 12} ${x + 16},${y + 12}`, style: STONE});
+  const tag = (x, y, t) => s('g', null, s('rect', {x: x - 30, y: y - 14, width: 60, height: 24, rx: 6, style: 'fill:var(--surface);stroke:var(--accent);stroke-width:1.5'}), svgT(x, y + 4, t, {size: 14, fill: 'var(--accent)'}));
+  const panel = 'fill:none;stroke:var(--hair);stroke-width:2';
+  svg.append(s('rect', {x: 4, y: 4, width: 162, height: 178, rx: 12, style: panel}), s('rect', {x: 174, y: 4, width: 162, height: 178, rx: 12, style: panel}),
+    s('rect', {x: 4, y: 214, width: 332, height: 100, rx: 12, style: panel}),
+    svgT(85, 204, '(가)', {size: 20}), svgT(255, 204, '(나)', {size: 20}), svgT(170, 338, '(다)', {size: 20}));
+  [['o', 46, 42, '고양이'], ['t', 124, 42, '강아지'], ['t', 46, 118, '강아지'], ['o', 124, 118, '고양이']].forEach(([k, x, y, t]) => svg.append(shape(k, x, y), tag(x, y + 38, t)));
+  const dash = 'fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 5';
+  svg.append(s('ellipse', {cx: 216, cy: 93, rx: 34, ry: 76, style: dash}), s('ellipse', {cx: 294, cy: 93, rx: 34, ry: 76, style: dash}),
+    shape('o', 210, 44), shape('o', 226, 92), shape('o', 208, 140), shape('t', 296, 46), shape('t', 282, 94), shape('t', 300, 140));
+  svg.append(s('rect', {x: 16, y: 240, width: 104, height: 48, rx: 8, style: STONE}), svgT(68, 270, '인공지능', {size: 17}),
+    s('rect', {x: 220, y: 240, width: 104, height: 48, rx: 8, style: STONE}), svgT(272, 270, '환경', {size: 17}),
+    s('path', {d: 'M124,252 H214', style: 'stroke:var(--ink);stroke-width:2;fill:none', 'marker-end': 'url(#qa-ml)'}),
+    s('path', {d: 'M216,278 H126', style: 'stroke:var(--red);stroke-width:2;fill:none', 'marker-end': 'url(#qa-ml-r)'}),
+    svgT(170, 243, '행동', {size: 15}), svgT(170, 305, '보상(+/−)', {size: 15, fill: 'var(--red)'}));
+  return h('div', {class: 'qfigbox'}, svg);
+}
 function qFigure(fig) {
   if (fig && fig.type === 'lifecycle') return lifecycleFigure();
+  if (fig && fig.type === 'ondol') return ondolFigure();
+  if (fig && fig.type === 'steps') return stepsFigure(fig);
+  if (fig && fig.type === 'ortho') return orthoFigure();
+  if (fig && fig.type === 'paper') return paperFigure();
+  if (fig && fig.type === 'ml') return mlFigure();
   if (!fig || fig.type !== 'tri') return null;
   const P = {A: [160, 34], B: [52, 196], C: [268, 196]};
   const svg = s('svg', {viewBox: '0 0 320 262', class: 'qfig', role: 'img', 'aria-label': '사랑의 삼각형 그림: ' + Object.entries(fig.edges || {}).map(([k, v]) => `${k[0]}와 ${k[1]} 사이 ${v}`).join(', ')});
@@ -788,7 +893,9 @@ function renderQuestion() {
   const answered = s.mode === 'practice' && s.answers[s.idx] !== undefined;
   // 전에 '어려웠어요'를 누른 문제는 눌린 채로 시작한다(떼면 이번에 답할 때 표시가 떨어진다)
   if (s.flags[s.idx] === undefined) s.flags[s.idx] = isHardQ(qid);
-  const nDone = s.mode === 'mock' ? Object.keys(s.answers).length : s.idx + (answered ? 1 : 0);
+  const nDone = Object.keys(s.answers).length;
+  // 연습에서 '이전'으로 돌아가 다시 보는 중인지(아직 안 푼 문제가 이 뒤에 있다)
+  const reviewing = s.mode === 'practice' && answered && s.answers[s.idx + 1] !== undefined;
   const top = h('div', {class: 'qtop'},
     h('div', {class: 'row'},
       h('button', {class: 'iconbtn', type: 'button', 'aria-label': '그만 풀기', onclick: () => { s.confirmQuit = true; renderQuestion(); }}, icon(ICONS.close)),
@@ -835,9 +942,12 @@ function renderQuestion() {
     icon(ICONS.flag), h('span', {text: '어려움'}));
   let nav;
   if (s.mode === 'practice') {
-    nav = h('div', {class: 'qnav'}, flag, answered
-      ? h('button', {class: 'btn big', type: 'button', id: 'next', onclick: nextQuestion}, s.idx + 1 < s.list.length ? '다음 문제' : '결과 보기')
-      : h('button', {class: 'btn big quiet', type: 'button', disabled: true}, '답을 고르세요'));
+    // 이전: 방금 푼 문제로 돌아가 해설을 다시 본다(답은 바꿀 수 없음). 다음 문제를 누르면 다시 앞으로.
+    const prev = h('button', {class: 'btn big quiet prev', type: 'button', disabled: s.idx === 0 || null, 'aria-label': '이전 문제 다시 보기', onclick: prevQuestion},
+      icon('M15 18l-6-6 6-6'), h('span', {text: '이전'}));
+    nav = h('div', {class: 'qnav'}, prev, flag, answered
+      ? h('button', {class: 'btn big', type: 'button', id: 'next', onclick: nextQuestion}, s.idx + 1 < s.list.length ? (reviewing ? '다음으로' : '다음 문제') : '결과 보기')
+      : h('button', {class: 'btn big quiet', type: 'button', disabled: true}, '답 고르기'));
   } else {
     const last = s.idx === s.list.length - 1;
     nav = h('div', {class: 'qnav'},
@@ -905,6 +1015,13 @@ function nextQuestion() {
   const s = Q.session;
   if (s.idx + 1 >= s.list.length) { s.done = true; s.finished = Date.now(); renderResults(); return; }
   s.idx++;
+  renderQuestion();
+  window.scrollTo(0, 0);
+}
+function prevQuestion() {
+  const s = Q.session;
+  if (!s || s.idx === 0) return;
+  s.idx--;
   renderQuestion();
   window.scrollTo(0, 0);
 }
@@ -1058,6 +1175,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && s.mode === 'practice' && s.answers[s.idx] !== undefined && document.activeElement && document.activeElement.id !== 'next') { nextQuestion(); e.preventDefault(); }
   else if (s.mode === 'mock' && e.key === 'ArrowRight' && s.idx < s.list.length - 1) { s.idx++; renderQuestion(); }
   else if (s.mode === 'mock' && e.key === 'ArrowLeft' && s.idx > 0) { s.idx--; renderQuestion(); }
+  else if (s.mode === 'practice' && e.key === 'ArrowLeft' && s.idx > 0) { prevQuestion(); e.preventDefault(); }
+  else if (s.mode === 'practice' && e.key === 'ArrowRight' && s.answers[s.idx] !== undefined) { nextQuestion(); e.preventDefault(); }
 });
 
 /* ---------- 시작 ---------- */

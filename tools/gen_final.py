@@ -7,9 +7,10 @@
   - 거짓 문장: 참 문장에서 '한 군데만' 바꾼 것(낱말·시기·나라·숫자·방향 등)
     → 기출에서 변별력을 만든 방식 그대로
 
-단원마다 50문제:
-  적절하지 않은 것(5지) 15 · 가장 적절한 것(5지) 10
-  ㄱㄴㄷ 있는 대로(선지 ㄱ/ㄴ/ㄱ,ㄴ/ㄴ,ㄷ/ㄱ,ㄴ,ㄷ) 17 · ㄱㄴㄷㄹ 두 개 고르기 8
+단원마다 50문제 = 기존 제시문·그림 문제("include": [id…]) + 새 그림 문제("fig" 주제) + 문장 문제.
+  문장 문제는 처음 만든 50개(적절하지 않은 것 15 · 가장 적절한 것 10 · ㄱㄴㄷ 17 · ㄱㄴㄷㄹ 8)를
+  같은 순서로 만든 뒤 앞에서부터 남은 수만큼만 쓴다 → 이미 푼 문제의 id·내용이 바뀌지 않는다.
+  그림 주제: {"fig": {"type": …}, "lead": "그림은 …이다.", "count": {"k3": 2, "notfit": 2, "best": 1}, "e": […]}
 해설은 바뀐 낱말을 자동으로 찾아 "‘절편’이 아니라 ‘증편’이에요."처럼 쓴다.
 
 출력: work/qsrc/<번호>f.json (raw에 "final": true, "adv": true)
@@ -158,13 +159,24 @@ def load_unit(path, items):
                     problems.append(f"{t['name']}: 빨강이 아닌 근거 {e}")
             ents.append({"id": f"{ti}-{ei}", "t": tru, "f": fs, "ev": ev})
             all_true.add(tru)
-        topics.append({"name": t["name"], "about": t["about"], "e": ents})
+        topics.append({"name": t["name"], "about": t["about"], "e": ents,
+                       "fig": t.get("fig"), "lead": t.get("lead", ""), "count": t.get("count")})
     for t in topics:
         for e in t["e"]:
             for text, _ in e["f"]:
                 if text in all_true:
                     problems.append(f"{t['name']}: 거짓 문장이 다른 참 문장과 같음 — {text}")
-    return d["unit"], topics, problems
+    return d["unit"], topics, d.get("include", []), problems
+
+
+def scaled(n):
+    """일반 문제 n개를 15:10:17:8 비율로 나눈다(최대 잉여법)."""
+    tot = sum(PER_UNIT.values())
+    raw = {k: v * n / tot for k, v in PER_UNIT.items()}
+    out = {k: int(v) for k, v in raw.items()}
+    for k in sorted(raw, key=lambda k: raw[k] - out[k], reverse=True)[: n - sum(out.values())]:
+        out[k] += 1
+    return out
 
 
 # ── 고르기 ──────────────────────────────────────────────────
@@ -267,6 +279,31 @@ def build_unit(unit, topics, rng):
     return out, picker
 
 
+def build_fig(unit, figtopics, rng):
+    """그림 주제: 주제마다 정한 수만큼(count) 만들고, 발문 앞에 그림 설명(lead)을 붙인다."""
+    picker = Picker(rng)
+    out, seen = [], set()
+    for t in figtopics:
+        jobs = [k for k, n in t["count"].items() for _ in range(n)]
+        k3 = [K3_TRUE[i % 5] for i in range(t["count"].get("k3", 0))]
+        k4 = [K4_TRUE[i % 5] for i in range(t["count"].get("k4p", 0))]
+        rng.shuffle(k3)
+        rng.shuffle(k4)
+        for kind in jobs:
+            pat = k3.pop() if kind == "k3" else k4.pop() if kind == "k4p" else rng.randrange(5)
+            for _ in range(30):
+                q = make_q(unit, len(out) + 1, kind, t, picker, pat, rng)
+                sig = frozenset(q["c"] + q.get("bx", []))
+                if sig not in seen:
+                    break
+            seen.add(sig)
+            q["id"] = f"{unit}-FG{len(out) + 1:02d}"
+            q["s"] = f"{t['lead']} {q['s']}"
+            q["fig"] = t["fig"]
+            out.append(q)
+    return out, picker
+
+
 def make_q(unit, n, kind, topic, picker, pat, rng):
     about = topic["about"]
     qid = f"{unit}-F{n:02d}"
@@ -348,32 +385,51 @@ def combo_q(qid, about, boxes, choices, ans, mode):
 def main():
     with open(os.path.join(ROOT, "data", "items.json"), encoding="utf-8") as f:
         items = {it["id"]: it for it in json.load(f)}
+    # 직전 대비에 그대로 넣을 기존 문제(제시문·그림): work/qsrc의 다른 파일에 있어야 한다
+    raw = {}
+    for fn in os.listdir(OUT):
+        if fn.endswith(".json") and not fn.endswith("f.json"):
+            with open(os.path.join(OUT, fn), encoding="utf-8") as f:
+                for r in json.load(f):
+                    raw[r["id"]] = r
     grand = 0
     for unit in ["I", "II", "III", "IV", "V", "VI"]:
         path = os.path.join(SRC, f"{unit}.json")
         if not os.path.exists(path):
             print(f"{unit}: 원본 없음")
             continue
-        u, topics, problems = load_unit(path, items)
-        rng = random.Random(f"final-{unit}-v1")
-        qs, picker = build_unit(u, topics, rng)
+        u, topics, include, problems = load_unit(path, items)
+        general = [t for t in topics if not t["fig"]]
+        figtopics = [t for t in topics if t["fig"]]
+        for qid in include:
+            r = raw.get(qid)
+            if not r:
+                problems.append(f"넣을 문제 없음: {qid}")
+            elif any(items.get(e, {}).get("level") != "red" for e in r["ev"]):
+                problems.append(f"넣을 문제에 빨강이 아닌 근거: {qid}")
+        figqs, _ = build_fig(u, figtopics, random.Random(f"final-fig-{unit}-v1"))
+        keep = 50 - len(include) - len(figqs)
+        # 일반 문제는 처음과 똑같이 50개를 만든 뒤 앞에서부터 keep개만 둔다 → 이미 푼 문제의 id·내용이 그대로
+        qs, _ = build_unit(u, general, random.Random(f"final-{unit}-v1"))
+        qs = qs[:keep] + figqs
         with open(os.path.join(OUT, f"{NUM[u]}f.json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(qs, f, ensure_ascii=False, indent=1)
             f.write("\n")
-        grand += len(qs)
+        total = len(qs) + len(include)
+        grand += total
+        texts = {x for q in qs for x in q["c"] + [b[3:] for b in q.get("bx", [])]}
         ents = [e for t in topics for e in t["e"]]
-        unused = [e["t"] for e in ents if not picker.use_t.get(e["id"]) and not picker.use_fe.get(e["id"])]
+        unused = [e["t"] for e in ents if e["t"] not in texts and not any(v[0] in texts for v in e["f"])]
         red = {i for i, it in items.items() if it["level"] == "red" and it["unit"].split(".")[0] == u}
-        cov = {x for q in qs for x in q["ev"]} & red
+        cov = ({x for q in qs for x in q["ev"]} | {x for i in include if i in raw for x in raw[i]["ev"]}) & red
         kinds = {}
         for q in qs:
             k = q["t"] if q["t"] != "combo" else ("k4" if len(q["bx"]) == 4 else "k3")
             kinds[k] = kinds.get(k, 0) + 1
-        print(f"{u}: {len(qs)}문제 {kinds} · 문장 {len(ents)}개(안 쓰임 {len(unused)}) · 빨강 {len(cov)}/{len(red)} 포함")
+        print(f"{u}: {total}문제 = 새로 만든 {len(qs) - len(figqs)} + 그림 {len(figqs)} + 기존 제시문·그림 {len(include)} "
+              f"{kinds} · 빨강 {len(cov)}/{len(red)} 포함 · 안 쓰인 문장 {len(unused)}")
         for p in problems:
             print("  ", p)
-        for s in unused:
-            print("   안 쓰인 문장:", s)
     print(f"합계 {grand}문제")
 
 

@@ -1,5 +1,7 @@
 {
  "unit": "III",
+ "include": ["III-P01", "III-P02", "III-P03", "III-P04", "III-P05", "III-P06", "III-P07",
+             "III-lovetri-03", "III-lovetri-04", "III-lovetri-07", "III-lovetri-08", "III-lovetri-12"],
  "topics": [
   {"name": "사랑의 삼각형 이론", "about": "스턴버그의 사랑의 삼각형 이론", "e": [
    ["스턴버그는 사랑을 구성하는 세 가지 요소를 친밀감, 열정, 헌신으로 보았다.",
